@@ -37,55 +37,61 @@ export type RentalCalendarEvent = {
   booking_status: string;
 };
 
-/** Build an iCalendar event. The alarm is included for calendar apps that support imported reminders. */
-export function rentalToICalendar(event: RentalCalendarEvent) {
-  const isTimed = event.rental_mode === "24jam";
-  const start = isTimed
-    ? `DTSTART:${calendarDateTime(event.start_date, event.start_time?.slice(0, 5) || "10:00")}`
-    : `DTSTART;VALUE=DATE:${calendarDate(event.start_date)}`;
-  const end = isTimed
-    ? `DTEND:${calendarDateTime(event.end_date, event.end_time?.slice(0, 5) || "10:00")}`
-    : `DTEND;VALUE=DATE:${nextCalendarDate(event.end_date)}`;
-  const summary = `Booking rental - ${event.car_type} (${event.plate_number})`;
-  const description = [
+function eventDescription(event: RentalCalendarEvent) {
+  return [
     `Pelanggan: ${event.customer_name}`,
     event.whatsapp ? `WhatsApp: ${event.whatsapp}` : "",
     `Layanan: ${event.service}`,
     `Status: ${event.booking_status}`,
     event.route ? `Rute: ${event.route}` : "",
+    "Pengingat: atur notifikasi di Google Calendar setelah menyimpan acara.",
   ]
     .filter(Boolean)
-    .join("\\n");
-  const location = [event.city, event.route].filter(Boolean).join(" - ");
-  const uid = `${event.id}@cetak-invoice`;
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  return [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Cetak Invoice//Booking Rental//ID",
-    "CALSCALE:GREGORIAN",
-    "BEGIN:VEVENT",
-    `UID:${escapeCalendarText(uid)}`,
-    `DTSTAMP:${stamp}`,
-    start,
-    end,
-    `SUMMARY:${escapeCalendarText(summary)}`,
-    `DESCRIPTION:${escapeCalendarText(description)}`,
-    `LOCATION:${escapeCalendarText(location)}`,
-    "BEGIN:VALARM",
-    "TRIGGER:-P1D",
-    "ACTION:DISPLAY",
-    `DESCRIPTION:${escapeCalendarText(`Pengingat booking besok: ${event.customer_name} - ${event.car_type}`)}`,
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR",
-    "",
-  ].join("\r\n");
+    .join("\n");
 }
 
+/** Builds a Google Calendar event URL prefilled with booking details. */
+export function googleCalendarEventUrl(event: RentalCalendarEvent) {
+  const timed = event.rental_mode === "24jam";
+  const start = timed
+    ? calendarDateTime(event.start_date, event.start_time?.slice(0, 5) || "10:00")
+    : calendarDate(event.start_date);
+  const end = timed
+    ? calendarDateTime(event.end_date, event.end_time?.slice(0, 5) || "10:00")
+    : nextCalendarDate(event.end_date);
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `Booking rental - ${event.car_type} (${event.plate_number})`,
+    dates: `${start}/${end}`,
+    details: eventDescription(event),
+    location: [event.city, event.route].filter(Boolean).join(" - "),
+    ctz: "Asia/Jakarta",
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/** Optional calendar-file export if a user later needs an import fallback. */
 export function downloadRentalCalendarEvent(event: RentalCalendarEvent) {
-  const file = new Blob([rentalToICalendar(event)], { type: "text/calendar;charset=utf-8" });
-  const url = URL.createObjectURL(file);
+  const timed = event.rental_mode === "24jam";
+  const start = timed
+    ? `DTSTART;TZID=Asia/Jakarta:${calendarDateTime(event.start_date, event.start_time?.slice(0, 5) || "10:00")}`
+    : `DTSTART;VALUE=DATE:${calendarDate(event.start_date)}`;
+  const end = timed
+    ? `DTEND;TZID=Asia/Jakarta:${calendarDateTime(event.end_date, event.end_time?.slice(0, 5) || "10:00")}`
+    : `DTEND;VALUE=DATE:${nextCalendarDate(event.end_date)}`;
+  const body = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Cetak Invoice//Booking Rental//ID",
+    "CALSCALE:GREGORIAN", "BEGIN:VEVENT", `UID:${escapeCalendarText(`${event.id}@cetak-invoice`)}`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`,
+    start, end,
+    `SUMMARY:${escapeCalendarText(`Booking rental - ${event.car_type} (${event.plate_number})`)}`,
+    `DESCRIPTION:${escapeCalendarText(eventDescription(event))}`,
+    `LOCATION:${escapeCalendarText([event.city, event.route].filter(Boolean).join(" - "))}`,
+    "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY",
+    `DESCRIPTION:${escapeCalendarText(`Pengingat booking besok: ${event.customer_name} - ${event.car_type}`)}`,
+    "END:VALARM", "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+  const url = URL.createObjectURL(new Blob([body], { type: "text/calendar;charset=utf-8" }));
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = `booking-${event.start_date}-${event.plate_number.replace(/[^\w-]/g, "")}.ics`;
