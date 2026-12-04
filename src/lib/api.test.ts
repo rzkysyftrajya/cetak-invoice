@@ -28,4 +28,11 @@ describe("Supabase error messages", () => {
       code: "23505",
     })).toContain("sudah memiliki rental berstatus Berjalan");
   });
+
+  it("explains when a vehicle schedule overlaps another active booking", () => {
+    expect(friendlyError({
+      message: 'conflicting key value violates exclusion constraint "rental_bookings_vehicle_schedule_excl"',
+      code: "23P01",
+    })).toContain("booking aktif pada periode tersebut");
+  });
 });

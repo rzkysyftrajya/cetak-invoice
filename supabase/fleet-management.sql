@@ -39,7 +39,8 @@ alter table public.rental_bookings
   drop constraint if exists rental_bookings_mode_check,
   drop constraint if exists rental_bookings_driver_cost_check,
   drop constraint if exists rental_bookings_24_hour_times_check,
-  drop constraint if exists rental_bookings_outside_medan_city_check;
+  drop constraint if exists rental_bookings_outside_medan_city_check,
+  drop constraint if exists rental_bookings_city_check;
 
 alter table public.rental_bookings
   add column if not exists rental_mode text not null default 'Kalender',
@@ -62,11 +63,10 @@ alter table public.rental_bookings
         and (end_date + end_time) > (start_date + start_time)
       )
     ) not valid,
-  add constraint rental_bookings_outside_medan_city_check
+  add constraint rental_bookings_city_check
     check (
       length(trim(city)) > 0
       and lower(trim(city)) <> 'belum dipilih'
-      and city !~* '(^|[^a-z0-9])medan([^a-z0-9]|$)'
     ) not valid;
 
 create index if not exists rental_bookings_vehicle_dates_idx

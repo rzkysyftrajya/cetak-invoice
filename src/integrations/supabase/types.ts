@@ -282,6 +282,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      rental_booking_requests: {
+        Row: {
+          car_type: string;
+          created_at: string;
+          created_by: string;
+          customer_name: string;
+          id: string;
+          status: "Baru" | "Diproses" | "Selesai" | "Batal";
+          updated_at: string;
+          whatsapp: string;
+        };
+        Insert: {
+          car_type: string;
+          created_at?: string;
+          created_by?: string;
+          customer_name: string;
+          id?: string;
+          status?: "Baru" | "Diproses" | "Selesai" | "Batal";
+          updated_at?: string;
+          whatsapp: string;
+        };
+        Update: {
+          car_type?: string;
+          created_at?: string;
+          created_by?: string;
+          customer_name?: string;
+          id?: string;
+          status?: "Baru" | "Diproses" | "Selesai" | "Batal";
+          updated_at?: string;
+          whatsapp?: string;
+        };
+        Relationships: [];
+      };
       rental_bookings: {
         Row: {
           booking_status: "Booking" | "Berjalan" | "Selesai" | "Dibatalkan" | "No Show";

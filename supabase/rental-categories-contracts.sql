@@ -3,6 +3,17 @@
 begin;
 
 alter table public.rental_bookings
+  drop constraint if exists rental_bookings_outside_medan_city_check,
+  drop constraint if exists rental_bookings_city_check;
+
+alter table public.rental_bookings
+  add constraint rental_bookings_city_check
+    check (
+      length(trim(city)) > 0
+      and lower(trim(city)) <> 'belum dipilih'
+    ) not valid;
+
+alter table public.rental_bookings
   add column if not exists rental_type text,
   add column if not exists partner_name text,
   add column if not exists contract_setor bigint,

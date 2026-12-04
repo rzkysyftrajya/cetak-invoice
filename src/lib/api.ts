@@ -37,6 +37,8 @@ export function friendlyError(err: unknown): string {
     return "Struktur database Supabase belum lengkap. Jalankan ulang migrasi database yang disediakan proyek.";
   if (/rental_bookings_one_running_per_vehicle_idx/i.test(msg))
     return "Mobil ini sudah memiliki rental berstatus Berjalan. Selesaikan rental aktifnya terlebih dahulu.";
+  if (/rental_bookings_vehicle_schedule_excl/i.test(msg))
+    return "Mobil ini sudah memiliki booking aktif pada periode tersebut. Pilih unit atau jadwal lain.";
   if (/vehicles_owner_fleet_code_key/i.test(msg))
     return "Kode mobil tersebut sudah digunakan pada akun ini.";
   if (/vehicles_owner_plate_number_key|vehicles_plate_number_key/i.test(msg))
@@ -307,6 +309,61 @@ export async function saveRentalBooking(booking: RentalBookingInput): Promise<Re
   throwIf(result.error);
   if (!result.data) throw new Error("Data rental tidak berhasil disimpan");
   return result.data;
+}
+
+export type RentalBookingRequestStatus = "Baru" | "Diproses" | "Selesai" | "Batal";
+
+export type RentalBookingRequest = {
+  id: string;
+  customer_name: string;
+  whatsapp: string;
+  car_type: string;
+  status: RentalBookingRequestStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RentalBookingRequestInput = Pick<
+  RentalBookingRequest,
+  "customer_name" | "whatsapp" | "car_type"
+> & {
+  id?: string;
+  status?: RentalBookingRequestStatus;
+};
+
+export async function listRentalBookingRequests(): Promise<RentalBookingRequest[]> {
+  const { data, error } = await supabase
+    .from("rental_booking_requests")
+    .select("id,customer_name,whatsapp,car_type,status,created_at,updated_at")
+    .order("created_at", { ascending: false });
+  throwIf(error);
+  return data ?? [];
+}
+
+export async function saveRentalBookingRequest(
+  request: RentalBookingRequestInput,
+): Promise<RentalBookingRequest> {
+  const { id, ...values } = request;
+  const result = id
+    ? await supabase
+        .from("rental_booking_requests")
+        .update(values)
+        .eq("id", id)
+        .select("id,customer_name,whatsapp,car_type,status,created_at,updated_at")
+        .single()
+    : await supabase
+        .from("rental_booking_requests")
+        .insert(values)
+        .select("id,customer_name,whatsapp,car_type,status,created_at,updated_at")
+        .single();
+  throwIf(result.error);
+  if (!result.data) throw new Error("Booking WhatsApp tidak berhasil disimpan");
+  return result.data;
+}
+
+export async function deleteRentalBookingRequest(id: string) {
+  const { error } = await supabase.from("rental_booking_requests").delete().eq("id", id);
+  throwIf(error);
 }
 
 // ---------- Invoices ----------
