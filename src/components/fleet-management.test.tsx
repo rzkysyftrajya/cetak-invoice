@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  deleteRentalBooking,
   deleteRentalBookingRequest,
   listRentalBookings,
   listRentalBookingRequests,
@@ -18,6 +19,7 @@ import {
 import { FleetManagement } from "./fleet-management";
 
 vi.mock("@/lib/api", () => ({
+  deleteRentalBooking: vi.fn(),
   deleteVehicle: vi.fn(),
   deleteRentalBookingRequest: vi.fn(),
   friendlyError: (error: unknown) =>
@@ -184,6 +186,48 @@ describe("FleetManagement", () => {
     expect(screen.getByLabelText("Tanggal selesai *")).toHaveValue("");
   });
 
+  it("deletes a pending rental booking after confirmation", async () => {
+    vi.mocked(listRentalBookings).mockResolvedValue([savedRental]);
+    vi.mocked(deleteRentalBooking).mockResolvedValue(undefined);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onDataChanged = vi.fn();
+
+    render(
+      <FleetManagement
+        section="rentals"
+        onSectionChange={() => {}}
+        onDataChanged={onDataChanged}
+        newRentalRequest={0}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Jadwal Rental" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hapus booking Pelanggan" }));
+
+    await waitFor(() => {
+      expect(deleteRentalBooking).toHaveBeenCalledWith(savedRental.id);
+      expect(onDataChanged).toHaveBeenCalled();
+    });
+  });
+
+  it("does not offer deletion for a completed rental", async () => {
+    vi.mocked(listRentalBookings).mockResolvedValue([
+      { ...savedRental, booking_status: "Selesai" },
+    ]);
+
+    render(
+      <FleetManagement
+        section="rentals"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Jadwal Rental" }));
+    expect(screen.queryByRole("button", { name: "Hapus booking Pelanggan" })).not.toBeInTheDocument();
+  });
+
   it("saves an owned vehicle booking with the selected fleet unit", async () => {
     render(
       <FleetManagement
@@ -299,6 +343,35 @@ describe("FleetManagement", () => {
     );
 
     expect(await screen.findByRole("cell", { name: "1" })).toBeInTheDocument();
+  });
+
+  it("shows each owned vehicle's net profit for the selected month", async () => {
+    vi.mocked(listRentalBookings).mockResolvedValue([
+      savedRental,
+      {
+        ...savedRental,
+        id: "partner-rental",
+        vehicle_id: null,
+        rental_type: "rent_to_rent_partner_to_guest",
+        partner_name: "Mitra",
+      },
+    ]);
+
+    render(
+      <FleetManagement
+        section="vehicles"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    fireEvent.change(await screen.findByLabelText("Periode profit"), {
+      target: { value: "2026-10" },
+    });
+
+    const profitCell = screen.getByText("1 rental periode ini").closest("td");
+    expect(profitCell).toHaveTextContent("Rp450000");
   });
 
   it("shows a calendar with running and completed orders", async () => {

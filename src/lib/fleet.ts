@@ -262,3 +262,26 @@ export function summarizeFleet(rentals: FleetRental[], month: string) {
     rentals: monthRentals,
   };
 }
+
+export function summarizeOwnedVehicleProfits(
+  vehicles: Pick<FleetVehicle, "id">[],
+  rentals: FleetRental[],
+  month: string,
+) {
+  const eligibleRentals = rentals.filter(
+    (rental) =>
+      rental.vehicle_id !== null &&
+      isOwnVehicleRentalType(rental.rental_type) &&
+      rentalMonth(rental).startsWith(month) &&
+      !isExcludedRental(rental),
+  );
+
+  return vehicles.map((vehicle) => {
+    const vehicleRentals = eligibleRentals.filter((rental) => rental.vehicle_id === vehicle.id);
+    return {
+      vehicle_id: vehicle.id,
+      rental_count: vehicleRentals.length,
+      net_profit: vehicleRentals.reduce((sum, rental) => sum + (rentalNetProfit(rental) ?? 0), 0),
+    };
+  });
+}

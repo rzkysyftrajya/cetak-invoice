@@ -9,6 +9,7 @@ import {
   rentalNormalCost,
   rentalTotal,
   summarizeFleet,
+  summarizeOwnedVehicleProfits,
   vehicleTaxStatus,
 } from "./fleet";
 import type { FleetRental, FleetVehicle } from "./fleet";
@@ -127,6 +128,35 @@ describe("fleet calculations", () => {
     expect(rentalTotal({ ...selfDriveRental, service: "Dengan Sopir" })).toBe(1_000_000);
     expect(isSelfDriveService("Rent To Rent (LK)")).toBe(true);
     expect(isSelfDriveService("Rent To Rent (All In)")).toBe(false);
+  });
+
+  it("summarizes monthly profit for each own unit without partner vehicles or canceled rentals", () => {
+    const secondVehicle = { ...vehicle, id: "vehicle-2" };
+    const ownRental = {
+      ...rental,
+      rental_type: "rent_to_rent_own_to_partner" as const,
+      partner_name: null,
+      normal_rate: null,
+      service: "Lepas Kunci",
+      delivery_fee: 100_000,
+    };
+    const partnerRental = { ...rental, id: "partner-rental", vehicle_id: null };
+    const canceledOwnRental = {
+      ...ownRental,
+      id: "canceled-rental",
+      booking_status: "Dibatalkan" as const,
+    };
+    const nextMonthRental = { ...ownRental, id: "next-month", start_date: "2026-11-01" };
+    const result = summarizeOwnedVehicleProfits(
+      [vehicle, secondVehicle],
+      [ownRental, partnerRental, canceledOwnRental, nextMonthRental],
+      "2026-10",
+    );
+
+    expect(result).toEqual([
+      { vehicle_id: vehicle.id, rental_count: 1, net_profit: 1_050_000 },
+      { vehicle_id: secondVehicle.id, rental_count: 0, net_profit: 0 },
+    ]);
   });
 
   it("uses daily income without an owner cost when our own vehicle is used by a partner", () => {

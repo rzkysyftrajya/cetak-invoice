@@ -313,6 +313,11 @@ export async function saveRentalBooking(booking: RentalBookingInput): Promise<Re
   return result.data;
 }
 
+export async function deleteRentalBooking(id: string) {
+  const { error } = await supabase.from("rental_bookings").delete().eq("id", id);
+  throwIf(error);
+}
+
 export type RentalBookingRequestStatus = "Baru" | "Diproses" | "Selesai" | "Batal";
 
 export type RentalBookingRequest = {
