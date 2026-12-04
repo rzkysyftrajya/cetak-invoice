@@ -30,7 +30,7 @@ export function friendlyError(err: unknown): string {
   if (/invalid api key|invalid jwt/i.test(msg) || e?.status === 401)
     return "Kunci Supabase tidak cocok atau sudah tidak berlaku. Periksa URL dan publishable key pada environment aplikasi.";
   if (
-    /PGRST202|PGRST205|42P01|42883|schema cache|could not find the function|relation .* does not exist/i.test(
+    /PGRST202|PGRST205|42P01|42703|42883|schema cache|could not find the function|relation .* does not exist|column .* does not exist/i.test(
       msg,
     )
   )

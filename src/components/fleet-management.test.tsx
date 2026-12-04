@@ -201,6 +201,36 @@ describe("FleetManagement", () => {
     expect(await screen.findByRole("cell", { name: "1" })).toBeInTheDocument();
   });
 
+  it("shows a calendar with running and completed orders", async () => {
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    vi.mocked(listRentalBookings).mockResolvedValue([
+      { ...savedRental, id: "running-rental", start_date: date, end_date: date, booking_status: "Berjalan" },
+      {
+        ...savedRental,
+        id: "completed-rental",
+        start_date: date,
+        end_date: date,
+        customer_name: "Pelanggan selesai",
+        booking_status: "Selesai",
+      },
+    ]);
+
+    render(
+      <FleetManagement
+        section="calendar"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Kalender Armada" })).toBeInTheDocument();
+    expect(screen.getByText("Sedang berjalan sekarang")).toBeInTheDocument();
+    expect(screen.getAllByText("Pelanggan selesai").length).toBeGreaterThan(0);
+    expect(screen.getByText("Selesai bulan ini")).toBeInTheDocument();
+  });
+
   it("imports the visible fleet list with MOB codes and skips the duplicate plate", async () => {
     render(
       <FleetManagement

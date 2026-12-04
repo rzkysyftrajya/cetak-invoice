@@ -15,6 +15,13 @@ describe("Supabase error messages", () => {
       .toContain("migrasi database");
   });
 
+  it("explains when a database migration added columns that are not installed yet", () => {
+    expect(friendlyError({
+      message: 'column vehicles.fleet_code does not exist',
+      code: "42703",
+    })).toContain("migrasi database");
+  });
+
   it("explains when a vehicle already has a running rental", () => {
     expect(friendlyError({
       message: 'duplicate key value violates unique constraint "rental_bookings_one_running_per_vehicle_idx"',

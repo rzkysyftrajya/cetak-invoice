@@ -99,6 +99,7 @@ type NavKey =
   | "clients"
   | "vehicles"
   | "rentals"
+  | "calendar"
   | "unitIncome"
   | "settings"
   | "legacyRentals"
@@ -610,6 +611,7 @@ function Index() {
   const menuItems = [
     { key: "dashboard", label: "Dashboard" },
     { key: "rentals", label: "Rental" },
+    { key: "calendar", label: "Kalender Armada" },
     { key: "unitIncome", label: "Pendapatan / Kota" },
     { key: "invoiceDashboard", label: "Dashboard Invoice" },
     { key: "create", label: "Buat Invoice" },
@@ -1559,20 +1561,20 @@ function Index() {
             </section>
           )}
 
-          {["dashboard", "vehicles", "rentals", "unitIncome"].includes(activeTab) && (
+          {["dashboard", "vehicles", "rentals", "calendar", "unitIncome"].includes(activeTab) && (
             <FleetManagement
               section={
                 activeTab === "vehicles"
                   ? "vehicles"
                   : activeTab === "rentals"
                     ? "rentals"
+                    : activeTab === "calendar"
+                      ? "calendar"
                     : activeTab === "unitIncome"
                       ? "unitIncome"
                       : "dashboard"
               }
-              onSectionChange={(section) =>
-                setActiveTab(section === "unitIncome" ? "unitIncome" : section)
-              }
+              onSectionChange={(section) => setActiveTab(section)}
               onDataChanged={() => setReloadKey((value) => value + 1)}
               newRentalRequest={newRentalRequest}
             />

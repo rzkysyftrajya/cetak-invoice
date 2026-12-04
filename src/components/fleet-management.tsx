@@ -31,8 +31,9 @@ import {
   type FleetRentalType,
 } from "@/lib/fleet";
 import { formatDateRangeID, formatRupiah, formatRupiahInput } from "@/lib/invoice";
+import { FleetCalendar } from "./fleet-calendar";
 
-export type FleetSection = "dashboard" | "vehicles" | "rentals" | "unitIncome";
+export type FleetSection = "dashboard" | "vehicles" | "rentals" | "calendar" | "unitIncome";
 type FleetManagementProps = {
   section: FleetSection;
   onSectionChange: (section: FleetSection) => void;
@@ -537,6 +538,10 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
       <section className={cardClass}><h3 className="mb-4 text-lg font-bold">Booking</h3><RentalTable rentals={bookings.slice(0, 8)} onEdit={editRental} /></section>
       <section className={cardClass}><h3 className="mb-4 text-lg font-bold">Mobil sedang berjalan</h3><RentalTable rentals={runningRentals.slice(0, 8)} onEdit={editRental} /></section>
     </>}
+
+    {section === "calendar" && (
+      <FleetCalendar rentals={rentals} vehicles={vehicles} onEdit={editRental} />
+    )}
 
     {section === "vehicles" && <section className="space-y-5"><div><h2 className="text-2xl font-bold">Data Kendaraan</h2><p className="text-sm text-muted-foreground">Tambah dan kelola kendaraan armada. Jumlah rental tercatat mencakup mobil yang dipakai teman dan tidak menghitung batal atau no-show.</p></div>
       <form onSubmit={submitVehicle} className={`${cardClass} grid gap-4 md:grid-cols-4`}>
