@@ -117,8 +117,13 @@ describe("fleet calculations", () => {
 
   it("adds a one-time delivery fee to self-drive rentals, not other services", () => {
     const selfDriveRental = { ...rental, service: "Lepas Kunci", delivery_fee: 200_000 };
-    expect(rentalTotal(selfDriveRental)).toBe(1_200_000);
-    expect(rentalTotal({ ...selfDriveRental, selling_price: 7_000_000 })).toBe(7_200_000);
+    expect(rentalTotal(selfDriveRental)).toBe(1_000_000);
+    expect(rentalNetProfit(selfDriveRental)).toBe(550_000);
+    const selfDriveSummary = summarizeFleet([selfDriveRental], "2026-10");
+    expect(selfDriveSummary.totalBilling).toBe(1_000_000);
+    expect(selfDriveSummary.remaining).toBe(800_000);
+    expect(selfDriveSummary.profit).toBe(550_000);
+    expect(rentalTotal({ ...selfDriveRental, selling_price: 7_000_000 })).toBe(7_000_000);
     expect(rentalTotal({ ...selfDriveRental, service: "Dengan Sopir" })).toBe(1_000_000);
     expect(isSelfDriveService("Rent To Rent (LK)")).toBe(true);
     expect(isSelfDriveService("Rent To Rent (All In)")).toBe(false);

@@ -134,8 +134,6 @@ export function rentalTotal(
   rental: Pick<
     FleetRental,
     | "rental_type"
-    | "service"
-    | "delivery_fee"
     | "contract_sale"
     | "start_date"
     | "end_date"
@@ -146,12 +144,11 @@ export function rentalTotal(
     | "selling_price"
   >,
 ): number {
-  const deliveryFee = isSelfDriveService(rental.service) ? rental.delivery_fee : 0;
   if (isContractRentalType(rental.rental_type)) {
     if (rental.contract_sale === null) throw new Error("Nilai jual kontrak belum diisi");
-    return rental.contract_sale + deliveryFee;
+    return rental.contract_sale;
   }
-  if (rental.selling_price !== null) return rental.selling_price + deliveryFee;
+  if (rental.selling_price !== null) return rental.selling_price;
   return (
     rentalDuration(
       rental.start_date,
@@ -159,9 +156,7 @@ export function rentalTotal(
       rental.rental_mode,
       rental.start_time,
       rental.end_time,
-    ) *
-      rental.daily_rate +
-    deliveryFee
+    ) * rental.daily_rate
   );
 }
 
@@ -216,7 +211,8 @@ export function rentalNetProfit(
 ): number | null {
   const normalCost = rentalNormalCost(rental);
   if (normalCost === null) return null;
-  return rentalTotal(rental) - normalCost - rental.driver_cost;
+  const deliveryProfit = isSelfDriveService(rental.service) ? rental.delivery_fee : 0;
+  return rentalTotal(rental) - normalCost - rental.driver_cost + deliveryProfit;
 }
 
 export function isExcludedRental(

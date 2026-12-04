@@ -63,8 +63,6 @@ import {
   newAdditionalCharge,
   newItem,
   parseRupiah,
-  SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
-  syncSelfDriveDeliveryCharge,
   todayISO,
   type CompanySettings,
   type InvoiceAdditionalChargeInput,
@@ -652,8 +650,9 @@ function Index() {
   }
 
   function updateItem(index: number, field: keyof InvoiceItemInput, value: string | number | null) {
-    setForm((current) => {
-      const items = current.items.map((item, itemIndex) => {
+    setForm((current) => ({
+      ...current,
+      items: current.items.map((item, itemIndex) => {
         if (itemIndex !== index) return item;
         const nextItem = { ...item, [field]: value };
         if (field === "billing_unit") {
@@ -667,16 +666,8 @@ function Index() {
         if (field === "quantity") nextItem.quantity = Number(value) || 0;
         if (field === "unit_price") nextItem.unit_price = parseRupiah(String(value));
         return nextItem;
-      });
-      return {
-        ...current,
-        items,
-        additional_charges: syncSelfDriveDeliveryCharge(
-          items,
-          current.additional_charges ?? [],
-        ),
-      };
-    });
+      }),
+    }));
   }
 
   function updateAdditionalCharge(
@@ -753,20 +744,13 @@ function Index() {
   }
 
   function removeItemRow(index: number) {
-    setForm((current) => {
-      const items =
+    setForm((current) => ({
+      ...current,
+      items:
         current.items.length > 1
           ? current.items.filter((_, itemIndex) => itemIndex !== index)
-          : current.items;
-      return {
-        ...current,
-        items,
-        additional_charges: syncSelfDriveDeliveryCharge(
-          items,
-          current.additional_charges ?? [],
-        ),
-      };
-    });
+          : current.items,
+    }));
   }
 
   function resetForm() {
@@ -795,10 +779,7 @@ function Index() {
       id: invoice.id,
       invoice_number: invoice.invoice_number,
       client_id: invoice.client_id ?? null,
-      additional_charges: syncSelfDriveDeliveryCharge(
-        invoice.items,
-        invoice.additional_charges ?? [],
-      ),
+      additional_charges: invoice.additional_charges ?? [],
     });
     setSelectedInvoiceId(invoice.id);
     setShowPreview(false);
@@ -813,13 +794,10 @@ function Index() {
         invoice_number: await nextInvoiceNumber(),
         status: "draft",
         items: invoice.items.map((item) => ({ ...item, key: makeId("item") })),
-        additional_charges: syncSelfDriveDeliveryCharge(
-          invoice.items,
-          (invoice.additional_charges ?? []).map((charge) => ({
-            ...charge,
-            key: makeId("charge"),
-          })),
-        ),
+        additional_charges: (invoice.additional_charges ?? []).map((charge) => ({
+          ...charge,
+          key: makeId("charge"),
+        })),
       };
       setForm(duplicate);
       setSelectedInvoiceId(null);
@@ -879,19 +857,6 @@ function Index() {
       );
       return;
     }
-    if (
-      form.items.some((item) => isSelfDriveService(item.service_type)) &&
-      !(form.additional_charges ?? []).some(
-        (charge) =>
-          charge.description === SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION &&
-          Number.isInteger(charge.amount) &&
-          charge.amount > 0,
-      )
-    ) {
-      window.alert("Isi nominal biaya antar-jemput mobil untuk layanan Lepas Kunci.");
-      return;
-    }
-
     const duplicate = invoices.find(
       (invoice) => invoice.invoice_number === cleanNumber && invoice.id !== selectedInvoiceId,
     );
@@ -2397,7 +2362,7 @@ function Index() {
                         Biaya Tambahan Layanan / Operasional
                       </h3>
                       <p className="text-sm text-muted-foreground">
-                        Biaya sekali bayar, tidak dikalikan jumlah hari rental. Layanan Lepas Kunci menambahkan biaya antar-jemput.
+                        Biaya tambahan invoice. Antar-jemput Lepas Kunci dicatat terpisah di data rental dan tidak masuk total invoice.
                       </p>
                     </div>
                     <button
@@ -2409,35 +2374,7 @@ function Index() {
                     </button>
                   </div>
 
-                  {(form.additional_charges ?? []).map((charge, index) =>
-                    charge.description === SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION ? (
-                      <div
-                        key={charge.key || index}
-                        className="rounded-[24px] border border-amber-200 bg-amber-50 p-4"
-                      >
-                        <label className="space-y-2 text-sm">
-                          <span className="font-medium text-foreground">
-                            Biaya antar-jemput mobil (sekali bayar) *
-                          </span>
-                          <input
-                            required
-                            inputMode="numeric"
-                            value={formatRupiahInput(charge.amount)}
-                            onChange={(event) =>
-                              updateAdditionalCharge(
-                                index,
-                                "amount",
-                                formatRupiahInput(event.target.value),
-                              )
-                            }
-                            className="w-full rounded-xl border border-input bg-background px-3 py-2.5 outline-none ring-0 transition focus:border-ring"
-                          />
-                        </label>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Otomatis ditambahkan untuk layanan Lepas Kunci dan dicetak sebagai biaya terpisah.
-                        </p>
-                      </div>
-                    ) : (
+                  {(form.additional_charges ?? []).map((charge, index) => (
                     <div
                       key={charge.key || index}
                       className="rounded-[24px] border border-border bg-muted p-4"
@@ -2462,7 +2399,7 @@ function Index() {
                             onChange={(event) =>
                               updateAdditionalCharge(index, "description", event.target.value)
                             }
-                            placeholder="Contoh: Biaya antar-jemput bandara"
+                            placeholder="Contoh: Biaya tol atau parkir"
                             maxLength={120}
                             className="w-full rounded-xl border border-input bg-background px-3 py-2.5 outline-none ring-0 transition focus:border-ring"
                           />
@@ -2486,8 +2423,7 @@ function Index() {
                         </label>
                       </div>
                     </div>
-                    )
-                  )}
+                  ))}
                 </div>
 
                 <div className="mt-6 rounded-[24px] border border-border bg-amber-50 p-4">
