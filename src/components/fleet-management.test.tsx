@@ -1,0 +1,110 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  listRentalBookings,
+  listVehicles,
+  saveRentalBooking,
+  type RentalBooking,
+  type Vehicle,
+} from "@/lib/api";
+import { FleetManagement } from "./fleet-management";
+
+vi.mock("@/lib/api", () => ({
+  deleteVehicle: vi.fn(),
+  friendlyError: (error: unknown) =>
+    error instanceof Error ? error.message : "Terjadi kesalahan.",
+  listRentalBookings: vi.fn(),
+  listVehicles: vi.fn(),
+  saveRentalBooking: vi.fn(),
+  saveVehicle: vi.fn(),
+}));
+
+const vehicle: Vehicle = {
+  id: "vehicle-1",
+  car_type: "Toyota Avanza",
+  plate_number: "BK 1234 AB",
+  brand: "Toyota",
+  model: "Avanza",
+  year: 2023,
+  color: "Hitam",
+  transmission: "Matic",
+  capacity: 7,
+  status: "Tersedia",
+  current_km: 0,
+  tax_date: null,
+  stnk_date: null,
+  insurance_date: null,
+  default_price: 450_000,
+  notes: null,
+};
+
+const savedRental: RentalBooking = {
+  id: "rental-1",
+  vehicle_id: vehicle.id,
+  city: "Jakarta",
+  car_type: vehicle.car_type,
+  plate_number: vehicle.plate_number,
+  customer_name: "Pelanggan",
+  whatsapp: null,
+  start_date: "2026-10-15",
+  end_date: "2026-10-15",
+  start_time: null,
+  end_time: null,
+  rental_mode: "Kalender",
+  service: "Dengan Sopir",
+  route: null,
+  normal_rate: null,
+  daily_rate: 450_000,
+  selling_price: null,
+  deposit: 0,
+  paid: 0,
+  driver_cost: 0,
+  payment_status: "Belum Bayar",
+  booking_status: "Booking",
+  notes: null,
+  created_at: "2026-10-14T12:00:00.000Z",
+  updated_at: "2026-10-14T12:00:00.000Z",
+};
+
+describe("FleetManagement", () => {
+  beforeEach(() => {
+    vi.mocked(listVehicles).mockResolvedValue([vehicle]);
+    vi.mocked(listRentalBookings).mockResolvedValue([]);
+    vi.mocked(saveRentalBooking).mockResolvedValue(savedRental);
+    vi.spyOn(window, "alert").mockImplementation(() => {});
+  });
+
+  it("saves an owned vehicle booking with the selected fleet unit", async () => {
+    render(
+      <FleetManagement
+        section="rentals"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    fireEvent.change(await screen.findByLabelText("Unit kendaraan sendiri"), {
+      target: { value: vehicle.id },
+    });
+    fireEvent.change(screen.getByLabelText("Kota tujuan *"), {
+      target: { value: "Jakarta" },
+    });
+    fireEvent.change(screen.getByLabelText("Nama pelanggan *"), {
+      target: { value: "Pelanggan" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Booking" }));
+
+    await waitFor(() => {
+      expect(saveRentalBooking).toHaveBeenCalledWith(
+        expect.objectContaining({
+          vehicle_id: vehicle.id,
+          car_type: vehicle.car_type,
+          plate_number: vehicle.plate_number,
+          daily_rate: vehicle.default_price,
+        }),
+      );
+    });
+  });
+});

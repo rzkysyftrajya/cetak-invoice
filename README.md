@@ -332,9 +332,9 @@ select id, 'staff' from auth.users where email = '<EMAIL_AKUN>';
 
 Jalankan perintah tersebut setelah mengganti `<EMAIL_AKUN>` dengan email akun yang sesuai. Jangan menaruh service-role key di browser atau environment `VITE_*`.
 
-## Catatan order rental luar Medan
+## Catatan rental armada sendiri dan mitra
 
-Dashboard manajemen armada sekarang menjadi bagian dari aplikasi React/TanStack dan memakai tabel `vehicles` serta `rental_bookings` di Supabase; aplikasi tidak lagi memanggil `google.script.run`.
+Dashboard manajemen armada sekarang menjadi bagian dari aplikasi React/TanStack dan memakai tabel `vehicles` serta `rental_bookings` di Supabase; aplikasi tidak lagi memanggil `google.script.run`. Untuk mencatat rental mobil sendiri, pilih unit dari daftar **Unit kendaraan sendiri** saat membuat booking; mobil mitra atau rent to rent tetap dapat dicatat dengan mengisi jenis mobil dan nomor polisi secara manual. Pemilihan unit menghubungkan booking ke kendaraan armada yang sudah terdaftar, jadi tidak memerlukan migrasi database baru.
 
 ## Login username dan data terpisah per akun
 

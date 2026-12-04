@@ -719,3 +719,97 @@ main [class*="overflow-x-auto"] {
     page-break-after: avoid;
   }
 }
+
+@media screen and (max-width: 640px) {
+  #invoice-print-root {
+    scroll-margin-top: 1rem;
+    scroll-margin-bottom: 5rem;
+  }
+
+  #invoice-print-root .invoice-sheet {
+    width: 100%;
+    min-height: unset;
+    padding: 6mm;
+  }
+
+  #invoice-print-root .invoice-sheet--boy,
+  #invoice-print-root .invoice-sheet--toms {
+    padding: 6mm;
+  }
+
+  #invoice-print-root .invoice-header {
+    gap: 2mm;
+  }
+
+  #invoice-print-root .invoice-logo {
+    width: 22mm;
+    height: 22mm;
+  }
+
+  #invoice-print-root .invoice-company {
+    min-width: 0;
+    padding: 0 2mm;
+  }
+
+  #invoice-print-root .invoice-table,
+  #invoice-print-root .boy-table,
+  #invoice-print-root .toms-table {
+    font-size: 8px;
+  }
+
+  #invoice-print-root .invoice-summary-table {
+    width: 100%;
+  }
+
+  #invoice-print-root .invoice-footer {
+    flex-wrap: wrap;
+    gap: 4mm;
+    margin-bottom: 5mm;
+  }
+
+  #invoice-print-root .invoice-bank-box,
+  #invoice-print-root .invoice-signature {
+    width: calc(50% - 2mm);
+  }
+
+  #invoice-print-root .invoice-signature > img:not(.invoice-signature-watermark) {
+    max-width: 100%;
+  }
+
+  #invoice-print-root .boy-header {
+    min-height: unset;
+    gap: 3mm;
+  }
+
+  #invoice-print-root .boy-header > img {
+    width: 28mm;
+    height: 24mm;
+  }
+
+  #invoice-print-root .toms-header {
+    gap: 2mm;
+  }
+
+  #invoice-print-root .toms-logo {
+    width: 20mm;
+    height: 20mm;
+  }
+
+  #invoice-print-root .toms-company {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #invoice-print-root .toms-stamp {
+    flex: 0 0 auto;
+    padding: 2mm 3mm;
+  }
+
+  #invoice-print-root .toms-watermark {
+    top: 35mm;
+    left: 50%;
+    width: 75%;
+    height: auto;
+    transform: translateX(-50%);
+  }
+}

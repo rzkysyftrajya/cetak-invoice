@@ -413,6 +413,15 @@ function Index() {
   const isBoyMakmurInvoice = isBoyMakmurClient(form.client_name);
 
   useEffect(() => {
+    if (showPreview) {
+      document.getElementById("invoice-print-root")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  }, [showPreview]);
+
+  useEffect(() => {
     let active = true;
     void supabase.auth
       .getSession()
@@ -1415,7 +1424,7 @@ function Index() {
                   {menuItems.find((item) => item.key === activeTab)?.label ?? "Manajemen Armada"}
                 </h1>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Pantau catatan order rental luar Medan.
+                  Pantau catatan rental armada sendiri dan mitra.
                 </p>
               </div>
             </div>
