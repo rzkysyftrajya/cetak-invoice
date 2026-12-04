@@ -1,6 +1,6 @@
 import { Document, Image, Page, PDFDownloadLink, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { RentalBooking } from "@/lib/api";
-import { isExcludedRental, rentalDuration, rentalNetProfit, rentalNormalCost, rentalTotal } from "@/lib/fleet";
+import { FLEET_RENTAL_TYPE_LABELS, isContractRentalType, isExcludedRental, rentalDuration, rentalNetProfit, rentalNormalCost, rentalTotal } from "@/lib/fleet";
 import { formatRupiah } from "@/lib/invoice";
 
 export type WeeklyReportCompany = {
@@ -60,7 +60,7 @@ function WeeklyReportDocument({ rentals, company, logo, startDate, endDate, city
   const normalCost = active.reduce((sum, rental) => sum + (rentalNormalCost(rental) ?? 0), 0);
   const driverCost = active.reduce((sum, rental) => sum + rental.driver_cost, 0);
   const netProfit = active.reduce((sum, rental) => sum + (rentalNetProfit(rental) ?? 0), 0);
-  const missingNormalRate = active.filter((rental) => rental.normal_rate === null).length;
+  const missingNormalRate = active.filter((rental) => rentalNormalCost(rental) === null).length;
 
   return (
     <Document title={`Laporan Profit Rental ${startDate} - ${endDate}`} author={company.company_name}>
@@ -82,7 +82,7 @@ function WeeklyReportDocument({ rentals, company, logo, startDate, endDate, city
         <View style={styles.summary}>
           <View style={styles.summaryCell}><Text style={styles.summaryLabel}>TRANSAKSI AKTIF</Text><Text style={styles.summaryValue}>{active.length}</Text></View>
           <View style={styles.summaryCell}><Text style={styles.summaryLabel}>PENDAPATAN</Text><Text style={styles.summaryValue}>{formatRupiah(billed)}</Text></View>
-          <View style={styles.summaryCell}><Text style={styles.summaryLabel}>HARGA NORMAL</Text><Text style={styles.summaryValue}>{formatRupiah(normalCost)}</Text></View>
+          <View style={styles.summaryCell}><Text style={styles.summaryLabel}>SETOR / BIAYA UNIT</Text><Text style={styles.summaryValue}>{formatRupiah(normalCost)}</Text></View>
           <View style={styles.summaryCell}><Text style={styles.summaryLabel}>OPERASIONAL DRIVER</Text><Text style={styles.summaryValue}>{formatRupiah(driverCost)}</Text></View>
           <View style={styles.profitCell}><Text style={styles.summaryLabel}>PROFIT BERSIH TERCATAT</Text><Text style={styles.profitValue}>{formatRupiah(netProfit)}</Text></View>
         </View>
@@ -106,8 +106,8 @@ function WeeklyReportDocument({ rentals, company, logo, startDate, endDate, city
             const days = rentalDuration(rental.start_date, rental.end_date, rental.rental_mode, rental.start_time, rental.end_time);
             return (
               <View key={rental.id} style={[styles.row, index % 2 ? styles.alternate : {}]} wrap={false}>
-                <View style={[styles.cell, styles.date]}><Text>{dateLabel(rental.start_date)}</Text><Text style={styles.subText}>s/d {dateLabel(rental.end_date)} · {days} hari</Text></View>
-                <View style={[styles.cell, styles.customer]}><Text>{rental.customer_name}</Text><Text style={styles.subText}>{rental.booking_status}{excluded ? " · Dikecualikan" : ""}</Text></View>
+                <View style={[styles.cell, styles.date]}><Text>{FLEET_RENTAL_TYPE_LABELS[rental.rental_type]}</Text><Text style={styles.subText}>{dateLabel(rental.start_date)} s/d {dateLabel(rental.end_date)} · {isContractRentalType(rental.rental_type) ? "Kontrak tetap" : `${days} hari`}</Text></View>
+                <View style={[styles.cell, styles.customer]}><Text>{rental.customer_name}</Text><Text style={styles.subText}>{rental.partner_name ? `Pemilik / mitra: ${rental.partner_name}` : rental.booking_status}{excluded ? " · Dikecualikan" : ""}</Text></View>
                 <Text style={[styles.cell, styles.city]}>{rental.city || "—"}</Text>
                 <View style={[styles.cell, styles.vehicle]}><Text>{rental.car_type} · {rental.plate_number}</Text><Text style={styles.subText}>{rental.service}</Text></View>
                 <Text style={[styles.cell, styles.money]}>{formatRupiah(rentalTotal(rental))}</Text>
@@ -119,8 +119,8 @@ function WeeklyReportDocument({ rentals, company, logo, startDate, endDate, city
           })}
           {rentals.length === 0 ? <Text style={styles.empty}>Tidak ada transaksi yang mulai pada periode ini.</Text> : null}
         </View>
-        <Text style={styles.note}>Profit bersih = pendapatan − harga normal − biaya operasional driver. Transaksi tanpa harga normal tidak dihitung dalam profit; transaksi batal/no-show tetap terlihat tetapi dikecualikan dari ringkasan.</Text>
-        {missingNormalRate > 0 ? <Text style={styles.note}>Perhatian: {missingNormalRate} transaksi aktif belum memiliki harga normal, sehingga profit bersih belum mencakup transaksi tersebut.</Text> : null}
+        <Text style={styles.note}>Profit bersih = pendapatan − setor / biaya unit − biaya operasional driver. Transaksi tanpa setor / biaya unit tidak dihitung dalam profit; transaksi batal/no-show tetap terlihat tetapi dikecualikan dari ringkasan.</Text>
+        {missingNormalRate > 0 ? <Text style={styles.note}>Perhatian: {missingNormalRate} transaksi aktif belum memiliki setor / biaya unit, sehingga profit bersih belum mencakup transaksi tersebut.</Text> : null}
         <View style={styles.footer} fixed><Text>{company.company_name} · Laporan internal</Text><Text render={({ pageNumber, totalPages }) => `Halaman ${pageNumber} dari ${totalPages}`} /></View>
       </Page>
     </Document>

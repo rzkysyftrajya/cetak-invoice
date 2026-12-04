@@ -3,6 +3,7 @@ import type { BankAccount, CompanySettings, InvoiceInput } from "./invoice";
 import type {
   FleetBookingStatus,
   FleetPaymentStatus,
+  FleetRentalType,
   FleetRentalMode,
   FleetVehicle,
 } from "./fleet";
@@ -43,7 +44,7 @@ export function friendlyError(err: unknown): string {
   if (/Nomor invoice final/i.test(msg)) return "Nomor invoice final tidak dapat diubah.";
   if (/Keterangan biaya|Biaya tidak valid/i.test(msg)) return msg;
   if (
-    /Jumlah hari|Jumlah unit|Satuan tagihan|Harga tidak valid|Minimal satu baris|tidak ditemukan|rental|mobil|tanggal|Nominal|Nama pelanggan|Pilih mobil/i.test(
+    /Jumlah hari|Jumlah unit|Satuan tagihan|Harga tidak valid|Minimal satu baris|tidak ditemukan|rental|mobil|kontrak|setor|nilai jual|tanggal|Nominal|Nama pelanggan|Pilih mobil/i.test(
       msg,
     )
   )
@@ -209,10 +210,18 @@ export type RentalBookingInput = Omit<
   | "driver_cost"
   | "normal_rate"
   | "selling_price"
+  | "rental_type"
+  | "partner_name"
+  | "contract_setor"
+  | "contract_sale"
 > & {
   id?: string;
+  rental_type?: FleetRentalType;
+  partner_name?: string | null;
   normal_rate: number | null;
   selling_price?: number | null;
+  contract_setor?: number | null;
+  contract_sale?: number | null;
   rental_mode?: FleetRentalMode;
   start_time?: string | null;
   end_time?: string | null;
@@ -223,7 +232,7 @@ export async function listRentalBookings(): Promise<RentalBooking[]> {
   const { data, error } = await supabase
     .from("rental_bookings")
     .select(
-      "id,vehicle_id,city,car_type,plate_number,customer_name,whatsapp,start_date,end_date,start_time,end_time,rental_mode,service,route,normal_rate,daily_rate,selling_price,deposit,paid,driver_cost,payment_status,booking_status,notes,created_at,updated_at",
+      "id,vehicle_id,rental_type,partner_name,contract_setor,contract_sale,city,car_type,plate_number,customer_name,whatsapp,start_date,end_date,start_time,end_time,rental_mode,service,route,normal_rate,daily_rate,selling_price,deposit,paid,driver_cost,payment_status,booking_status,notes,created_at,updated_at",
     )
     .order("start_date", { ascending: false })
     .order("created_at", { ascending: false });
@@ -232,7 +241,21 @@ export async function listRentalBookings(): Promise<RentalBooking[]> {
 }
 
 export async function saveRentalBooking(booking: RentalBookingInput): Promise<RentalBooking> {
-  const { id, ...values } = booking;
+  const { id, ...bookingValues } = booking;
+  const legacyOwnedVehicle =
+    booking.rental_type === undefined &&
+    booking.vehicle_id !== null &&
+    booking.city.toLocaleLowerCase().includes("medan");
+  const values =
+    booking.rental_type === undefined
+      ? {
+          ...bookingValues,
+          rental_type: legacyOwnedVehicle
+            ? "rent_to_rent_own_to_partner"
+            : "rent_to_rent_partner_to_guest",
+          vehicle_id: legacyOwnedVehicle ? booking.vehicle_id : null,
+        }
+      : bookingValues;
   const result = id
     ? await supabase.from("rental_bookings").update(values).eq("id", id).select("*").single()
     : await supabase.from("rental_bookings").insert(values).select("*").single();

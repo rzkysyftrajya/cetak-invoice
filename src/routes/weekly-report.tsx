@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { listRentalBookings, getSettings, resolveBrandUrls, type RentalBooking } from "@/lib/api";
-import { isExcludedRental, rentalDuration, rentalNetProfit, rentalNormalCost, rentalTotal } from "@/lib/fleet";
+import { FLEET_RENTAL_TYPE_LABELS, isContractRentalType, isExcludedRental, rentalDuration, rentalNetProfit, rentalNormalCost, rentalTotal } from "@/lib/fleet";
 import { formatRupiah } from "@/lib/invoice";
 import { supabase } from "@/integrations/supabase/client";
 import { WeeklyRentalReportPdf, type WeeklyReportCompany } from "@/components/weekly-rental-report-pdf";
@@ -91,14 +91,14 @@ function WeeklyRentalReport() {
     normalCost: activeRentals.reduce((sum, rental) => sum + (rentalNormalCost(rental) ?? 0), 0),
     driverCost: activeRentals.reduce((sum, rental) => sum + rental.driver_cost, 0),
     netProfit: activeRentals.reduce((sum, rental) => sum + (rentalNetProfit(rental) ?? 0), 0),
-    missingCost: activeRentals.filter((rental) => rental.normal_rate === null).length,
+    missingCost: activeRentals.filter((rental) => rentalNormalCost(rental) === null).length,
   }), [activeRentals]);
 
   function setWeek(weekStart: string) { setStartDate(weekStart); setEndDate(shiftDate(weekStart, 6)); }
 
   function exportCsv() {
-    const headers = ["Tanggal mulai", "Tanggal selesai", "Pelanggan", "Kota", "Mobil", "Nomor polisi", "Layanan", "Pendapatan", "Harga normal", "Biaya driver", "Profit bersih", "Status rental"];
-    const rows = reportRentals.map((rental) => [rental.start_date, rental.end_date, rental.customer_name, rental.city, rental.car_type, rental.plate_number, rental.service, rentalTotal(rental), rentalNormalCost(rental) ?? "Harga normal belum diisi", rental.driver_cost, isExcludedRental(rental) ? "Dikecualikan" : rentalNetProfit(rental) ?? "Belum dihitung", rental.booking_status]);
+    const headers = ["Jenis transaksi", "Mitra / pemilik", "Tanggal mulai", "Tanggal selesai", "Pelanggan", "Kota", "Mobil", "Nomor polisi", "Layanan", "Pendapatan", "Setor / biaya unit", "Biaya driver", "Profit bersih", "Status rental"];
+    const rows = reportRentals.map((rental) => [FLEET_RENTAL_TYPE_LABELS[rental.rental_type], rental.partner_name ?? "", rental.start_date, rental.end_date, rental.customer_name, rental.city, rental.car_type, rental.plate_number, rental.service, rentalTotal(rental), rentalNormalCost(rental) ?? "Setor belum diisi", rental.driver_cost, isExcludedRental(rental) ? "Dikecualikan" : rentalNetProfit(rental) ?? "Belum dihitung", rental.booking_status]);
     const csv = [headers, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = `laporan-profit-rental-${startDate}-${endDate}.csv`; link.click(); URL.revokeObjectURL(url);
@@ -136,24 +136,24 @@ function WeeklyRentalReport() {
 
         {loading ? <section className="rounded-3xl bg-white p-10 text-center text-slate-500 shadow-sm">Memuat laporan...</section> : error ? <section role="alert" className="rounded-3xl border border-red-200 bg-red-50 p-6 text-red-800">{error}</section> : <>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            {[["Transaksi aktif", String(totals.count)], ["Pendapatan", formatRupiah(totals.billed)], ["Harga normal", formatRupiah(totals.normalCost)], ["Operasional driver", formatRupiah(totals.driverCost)]].map(([label, value]) => <article key={label} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-sm font-semibold text-slate-500">{label}</p><p className="mt-2 break-words text-2xl font-bold tracking-tight text-slate-900">{value}</p></article>)}
+            {[["Transaksi aktif", String(totals.count)], ["Pendapatan", formatRupiah(totals.billed)], ["Setor / biaya unit", formatRupiah(totals.normalCost)], ["Operasional driver", formatRupiah(totals.driverCost)]].map(([label, value]) => <article key={label} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-sm font-semibold text-slate-500">{label}</p><p className="mt-2 break-words text-2xl font-bold tracking-tight text-slate-900">{value}</p></article>)}
             <article className="rounded-3xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm"><p className="text-sm font-semibold text-emerald-800">Profit bersih tercatat</p><p className="mt-2 break-words text-2xl font-bold tracking-tight text-emerald-950">{formatRupiah(totals.netProfit)}</p></article>
           </section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Rincian</p><h2 className="mt-1 text-xl font-bold">Profit per transaksi</h2></div><div className="text-sm text-slate-500">{reportRentals.length} transaksi · {city === "all" ? "Semua kota" : city}</div></div>
-            {totals.missingCost > 0 && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Harga normal belum diisi pada {totals.missingCost} transaksi aktif. Profit bersih belum mencakup transaksi tersebut.</p>}
+            {totals.missingCost > 0 && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Setor / biaya unit belum diisi pada {totals.missingCost} transaksi aktif. Profit bersih belum mencakup transaksi tersebut.</p>}
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
               <table className="w-full min-w-[1050px] border-collapse text-left text-sm">
-                <thead className="bg-[#102747] text-xs uppercase tracking-wide text-white"><tr><th className="px-4 py-3">Periode rental</th><th className="px-4 py-3">Pelanggan</th><th className="px-4 py-3">Mobil / plat</th><th className="px-4 py-3">Kota</th><th className="px-4 py-3 text-right">Pendapatan</th><th className="px-4 py-3 text-right">Harga normal</th><th className="px-4 py-3 text-right">Biaya driver</th><th className="px-4 py-3 text-right">Profit bersih</th></tr></thead>
+                <thead className="bg-[#102747] text-xs uppercase tracking-wide text-white"><tr><th className="px-4 py-3">Jenis / periode</th><th className="px-4 py-3">Pelanggan / pemilik</th><th className="px-4 py-3">Mobil / plat</th><th className="px-4 py-3">Kota</th><th className="px-4 py-3 text-right">Pendapatan</th><th className="px-4 py-3 text-right">Setor / biaya unit</th><th className="px-4 py-3 text-right">Biaya driver</th><th className="px-4 py-3 text-right">Profit bersih</th></tr></thead>
                 <tbody>{reportRentals.map((rental, index) => {
                   const excluded = isExcludedRental(rental);
                   const profit = rentalNetProfit(rental);
                   const days = rentalDuration(rental.start_date, rental.end_date, rental.rental_mode, rental.start_time, rental.end_time);
-                  return <tr key={rental.id} className={`border-t border-slate-100 align-top ${index % 2 ? "bg-slate-50/70" : "bg-white"}`}><td className="whitespace-nowrap px-4 py-3"><div className="font-semibold">{dateLabel(rental.start_date, { day: "numeric", month: "short" })} – {dateLabel(rental.end_date, { day: "numeric", month: "short", year: "numeric" })}</div><div className="mt-1 text-xs text-slate-500">{days} hari</div></td><td className="px-4 py-3 font-semibold">{rental.customer_name}</td><td className="px-4 py-3"><div className="font-semibold">{rental.car_type}</div><div className="mt-1 text-xs text-slate-500">{rental.plate_number} · {rental.service}</div></td><td className="px-4 py-3">{rental.city || "—"}</td><td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(rentalTotal(rental))}</td><td className="whitespace-nowrap px-4 py-3 text-right">{rentalNormalCost(rental) === null ? <span className="text-amber-700">Belum diisi</span> : formatRupiah(rentalNormalCost(rental) ?? 0)}</td><td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(rental.driver_cost)}</td><td className="whitespace-nowrap px-4 py-3 text-right font-bold text-emerald-800">{excluded ? "—" : profit === null ? "Belum dihitung" : formatRupiah(profit)}</td></tr>;
+                  return <tr key={rental.id} className={`border-t border-slate-100 align-top ${index % 2 ? "bg-slate-50/70" : "bg-white"}`}><td className="whitespace-nowrap px-4 py-3"><div className="font-semibold">{FLEET_RENTAL_TYPE_LABELS[rental.rental_type]}</div><div className="mt-1 text-xs text-slate-500">{dateLabel(rental.start_date, { day: "numeric", month: "short" })} – {dateLabel(rental.end_date, { day: "numeric", month: "short", year: "numeric" })}{isContractRentalType(rental.rental_type) ? " · Kontrak tetap" : ` · ${days} hari`}</div></td><td className="px-4 py-3 font-semibold">{rental.customer_name}<div className="mt-1 text-xs font-normal text-slate-500">{rental.partner_name ? `Pemilik / mitra: ${rental.partner_name}` : "Tanpa mitra"}</div></td><td className="px-4 py-3"><div className="font-semibold">{rental.car_type}</div><div className="mt-1 text-xs text-slate-500">{rental.plate_number} · {rental.service}</div></td><td className="px-4 py-3">{rental.city || "—"}</td><td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(rentalTotal(rental))}</td><td className="whitespace-nowrap px-4 py-3 text-right">{rentalNormalCost(rental) === null ? <span className="text-amber-700">Belum diisi</span> : formatRupiah(rentalNormalCost(rental) ?? 0)}</td><td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(rental.driver_cost)}</td><td className="whitespace-nowrap px-4 py-3 text-right font-bold text-emerald-800">{excluded ? "—" : profit === null ? "Belum dihitung" : formatRupiah(profit)}</td></tr>;
                 })}{reportRentals.length === 0 && <tr><td colSpan={8} className="px-4 py-12 text-center"><div className="text-base font-semibold text-slate-700">Belum ada transaksi pada periode ini</div><p className="mt-1 text-sm text-slate-500">Coba pilih rentang tanggal lain atau semua kota.</p></td></tr>}</tbody>
               </table>
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-4"><span className="text-sm font-semibold text-slate-600">Rumus: pendapatan − harga normal − biaya driver</span><span className="text-base font-bold text-emerald-800">Profit bersih: {formatRupiah(totals.netProfit)}</span></div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-4"><span className="text-sm font-semibold text-slate-600">Rumus: pendapatan − setor / biaya unit − biaya driver</span><span className="text-base font-bold text-emerald-800">Profit bersih: {formatRupiah(totals.netProfit)}</span></div>
           </section>
         </>}
         <footer className="px-2 pb-3 text-center text-xs text-slate-400">{company.company_name} · Laporan operasional internal</footer>

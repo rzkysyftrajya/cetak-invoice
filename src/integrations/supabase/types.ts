@@ -287,6 +287,8 @@ export type Database = {
           booking_status: "Booking" | "Berjalan" | "Selesai" | "Dibatalkan" | "No Show";
           car_type: string;
           city: string;
+          contract_sale: number | null;
+          contract_setor: number | null;
           created_at: string;
           created_by: string | null;
           customer_name: string;
@@ -299,10 +301,16 @@ export type Database = {
           notes: string | null;
           normal_rate: number | null;
           paid: number;
+          partner_name: string | null;
           payment_status: "Belum Bayar" | "DP" | "Lunas" | "Dibatalkan";
           plate_number: string;
           route: string | null;
           rental_mode: "Kalender" | "24jam";
+          rental_type:
+            | "rent_to_rent_own_to_partner"
+            | "rent_to_rent_partner_to_guest"
+            | "contract_partner_vehicle"
+            | "contract_own_vehicle";
           service: string;
           selling_price: number | null;
           start_date: string;
@@ -315,6 +323,8 @@ export type Database = {
           booking_status?: "Booking" | "Berjalan" | "Selesai" | "Dibatalkan" | "No Show";
           car_type: string;
           city?: string;
+          contract_sale?: number | null;
+          contract_setor?: number | null;
           created_at?: string;
           created_by?: string | null;
           customer_name: string;
@@ -327,10 +337,16 @@ export type Database = {
           notes?: string | null;
           normal_rate?: number | null;
           paid?: number;
+          partner_name?: string | null;
           payment_status?: "Belum Bayar" | "DP" | "Lunas" | "Dibatalkan";
           plate_number: string;
           route?: string | null;
           rental_mode?: "Kalender" | "24jam";
+          rental_type?:
+            | "rent_to_rent_own_to_partner"
+            | "rent_to_rent_partner_to_guest"
+            | "contract_partner_vehicle"
+            | "contract_own_vehicle";
           service?: string;
           selling_price?: number | null;
           start_date: string;
@@ -343,6 +359,8 @@ export type Database = {
           booking_status?: "Booking" | "Berjalan" | "Selesai" | "Dibatalkan" | "No Show";
           car_type?: string;
           city?: string;
+          contract_sale?: number | null;
+          contract_setor?: number | null;
           created_at?: string;
           created_by?: string | null;
           customer_name?: string;
@@ -355,10 +373,16 @@ export type Database = {
           notes?: string | null;
           normal_rate?: number | null;
           paid?: number;
+          partner_name?: string | null;
           payment_status?: "Belum Bayar" | "DP" | "Lunas" | "Dibatalkan";
           plate_number?: string;
           route?: string | null;
           rental_mode?: "Kalender" | "24jam";
+          rental_type?:
+            | "rent_to_rent_own_to_partner"
+            | "rent_to_rent_partner_to_guest"
+            | "contract_partner_vehicle"
+            | "contract_own_vehicle";
           service?: string;
           selling_price?: number | null;
           start_date?: string;

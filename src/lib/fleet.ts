@@ -2,6 +2,18 @@ export type FleetCarStatus = "Tersedia" | "Disewa" | "Servis";
 export type FleetBookingStatus = "Booking" | "Berjalan" | "Selesai" | "Dibatalkan" | "No Show";
 export type FleetPaymentStatus = "Belum Bayar" | "DP" | "Lunas" | "Dibatalkan";
 export type FleetRentalMode = "Kalender" | "24jam";
+export type FleetRentalType =
+  | "rent_to_rent_own_to_partner"
+  | "rent_to_rent_partner_to_guest"
+  | "contract_partner_vehicle"
+  | "contract_own_vehicle";
+
+export const FLEET_RENTAL_TYPE_LABELS: Record<FleetRentalType, string> = {
+  rent_to_rent_own_to_partner: "Rent to rent · mobil sendiri dipakai teman",
+  rent_to_rent_partner_to_guest: "Rent to rent · mobil teman untuk tamu",
+  contract_partner_vehicle: "Kontrak · mobil teman",
+  contract_own_vehicle: "Kontrak · mobil sendiri",
+};
 
 export type FleetVehicle = {
   id: string;
@@ -26,6 +38,8 @@ export type FleetRental = {
   id: string;
   city: string;
   vehicle_id: string | null;
+  rental_type: FleetRentalType;
+  partner_name: string | null;
   car_type: string;
   plate_number: string;
   customer_name: string;
@@ -40,6 +54,8 @@ export type FleetRental = {
   normal_rate: number | null;
   daily_rate: number;
   selling_price: number | null;
+  contract_setor: number | null;
+  contract_sale: number | null;
   deposit: number;
   paid: number;
   driver_cost: number;
@@ -99,9 +115,19 @@ export function rentalDuration(
   return Math.floor((end - start) / 86_400_000) + 1;
 }
 
+export function isContractRentalType(type: FleetRentalType): boolean {
+  return type === "contract_partner_vehicle" || type === "contract_own_vehicle";
+}
+
+export function isOwnVehicleRentalType(type: FleetRentalType): boolean {
+  return type === "rent_to_rent_own_to_partner" || type === "contract_own_vehicle";
+}
+
 export function rentalTotal(
   rental: Pick<
     FleetRental,
+    | "rental_type"
+    | "contract_sale"
     | "start_date"
     | "end_date"
     | "rental_mode"
@@ -111,6 +137,10 @@ export function rentalTotal(
     | "selling_price"
   >,
 ): number {
+  if (isContractRentalType(rental.rental_type)) {
+    if (rental.contract_sale === null) throw new Error("Nilai jual kontrak belum diisi");
+    return rental.contract_sale;
+  }
   if (rental.selling_price !== null) return rental.selling_price;
   return (
     rentalDuration(
@@ -126,9 +156,21 @@ export function rentalTotal(
 export function rentalNormalCost(
   rental: Pick<
     FleetRental,
-    "start_date" | "end_date" | "rental_mode" | "start_time" | "end_time" | "normal_rate"
+    | "rental_type"
+    | "contract_setor"
+    | "start_date"
+    | "end_date"
+    | "rental_mode"
+    | "start_time"
+    | "end_time"
+    | "normal_rate"
   >,
 ): number | null {
+  if (isContractRentalType(rental.rental_type)) {
+    if (rental.contract_setor === null) throw new Error("Setor kontrak belum diisi");
+    return rental.contract_setor;
+  }
+  if (rental.rental_type === "rent_to_rent_own_to_partner") return 0;
   if (rental.normal_rate === null) return null;
   return (
     rentalDuration(
@@ -152,6 +194,9 @@ export function rentalNetProfit(
     | "normal_rate"
     | "daily_rate"
     | "selling_price"
+    | "rental_type"
+    | "contract_setor"
+    | "contract_sale"
     | "driver_cost"
   >,
 ): number | null {
@@ -189,13 +234,13 @@ export function summarizeFleet(rentals: FleetRental[], month: string) {
   const monthRentals = rentals.filter((rental) => rentalMonth(rental).startsWith(month));
   const included = monthRentals.filter((rental) => !isExcludedRental(rental));
   const totalBilling = included.reduce((sum, rental) => sum + rentalTotal(rental), 0);
-  const pricedRentals = included.filter((rental) => rental.normal_rate !== null);
+  const pricedRentals = included.filter((rental) => rentalNormalCost(rental) !== null);
   const profit = pricedRentals.reduce((sum, rental) => sum + (rentalNetProfit(rental) ?? 0), 0);
 
   return {
     rentalCount: included.length,
     completed: monthRentals.filter((rental) => rental.booking_status === "Selesai").length,
-    missingNormalRate: included.filter((rental) => rental.normal_rate === null).length,
+    missingNormalRate: included.length - pricedRentals.length,
     totalBilling,
     normalCost: pricedRentals.reduce((sum, rental) => sum + (rentalNormalCost(rental) ?? 0), 0),
     profit,

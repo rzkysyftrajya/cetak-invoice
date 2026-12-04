@@ -13,7 +13,10 @@ import {
 } from "@/lib/api";
 import { googleCalendarEventUrl } from "@/lib/calendar";
 import {
+  FLEET_RENTAL_TYPE_LABELS,
   isExcludedRental,
+  isContractRentalType,
+  isOwnVehicleRentalType,
   rentalDuration,
   rentalNetProfit,
   rentalNormalCost,
@@ -21,6 +24,7 @@ import {
   summarizeFleet,
   vehicleTaxStatus,
   type FleetRental,
+  type FleetRentalType,
 } from "@/lib/fleet";
 import { formatDateRangeID, formatRupiah, formatRupiahInput } from "@/lib/invoice";
 
@@ -34,6 +38,8 @@ type FleetManagementProps = {
 type RentalForm = {
   id?: string;
   vehicle_id: string;
+  rental_type: FleetRentalType;
+  partner_name: string;
   city: string;
   car_type: string;
   plate_number: string;
@@ -49,6 +55,8 @@ type RentalForm = {
   normal_rate: string;
   daily_rate: string;
   selling_price: string;
+  contract_setor: string;
+  contract_sale: string;
   deposit: string;
   paid: string;
   driver_cost: string;
@@ -65,15 +73,24 @@ const money = (value: string) => Number(value.replace(/[^\d]/g, "")) || 0;
 const inputClass = "w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm";
 const cardClass = "rounded-[24px] border border-border bg-white p-5 shadow-card";
 const buttonClass = "rounded-xl border border-border px-3 py-2 text-sm font-semibold";
+const rentalTypeOptions: FleetRentalType[] = [
+  "rent_to_rent_own_to_partner",
+  "rent_to_rent_partner_to_guest",
+  "contract_partner_vehicle",
+  "contract_own_vehicle",
+];
 
 function emptyRental(): RentalForm {
   const date = today();
   return {
     vehicle_id: "",
+    rental_type: "rent_to_rent_partner_to_guest",
+    partner_name: "",
     city: "", car_type: "", plate_number: "", customer_name: "", whatsapp: "",
     start_date: date, end_date: date, start_time: "10:00", end_time: "10:00",
     rental_mode: "Kalender", service: "Dengan Sopir", route: "", normal_rate: "",
-    daily_rate: "0", selling_price: "", deposit: "0", paid: "0", driver_cost: "0",
+    daily_rate: "0", selling_price: "", contract_setor: "", contract_sale: "",
+    deposit: "0", paid: "0", driver_cost: "0",
     payment_status: "Belum Bayar", booking_status: "Booking", notes: "",
   };
 }
@@ -93,6 +110,7 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [month, setMonth] = useState(today().slice(0, 7));
+  const [rentalTypeFilter, setRentalTypeFilter] = useState<FleetRentalType | "all">("all");
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -111,16 +129,39 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
   useEffect(() => { setRentalForm(emptyRental()); }, [newRentalRequest]);
 
   const dashboard = useMemo(() => summarizeFleet(rentals, month), [rentals, month]);
+  const isContract = isContractRentalType(rentalForm.rental_type);
+  const usesOwnVehicle = isOwnVehicleRentalType(rentalForm.rental_type);
+  const usesPartnerVehicle = !usesOwnVehicle;
+  const isOwnVehicleToPartner = rentalForm.rental_type === "rent_to_rent_own_to_partner";
   const searchFiltered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return rentals.filter((rental) => !term || [rental.city, rental.car_type, rental.plate_number, rental.customer_name, rental.whatsapp ?? "", rental.route ?? ""].some((value) => value.toLocaleLowerCase().includes(term)));
-  }, [rentals, search]);
+    return rentals.filter((rental) =>
+      (rentalTypeFilter === "all" || rental.rental_type === rentalTypeFilter) &&
+      (!term || [rental.city, rental.car_type, rental.plate_number, rental.customer_name, rental.partner_name ?? "", rental.whatsapp ?? "", rental.route ?? ""].some((value) => value.toLocaleLowerCase().includes(term))),
+    );
+  }, [rentals, rentalTypeFilter, search]);
   const bookings = searchFiltered.filter((rental) => rental.booking_status === "Booking");
   const runningRentals = searchFiltered.filter((rental) => rental.booking_status === "Berjalan");
   const otherRentals = searchFiltered.filter((rental) => !["Booking", "Berjalan"].includes(rental.booking_status));
 
   function updateRental<K extends keyof RentalForm>(key: K, value: RentalForm[K]) {
     setRentalForm((current) => ({ ...current, [key]: value }));
+  }
+  function selectRentalType(rentalType: FleetRentalType) {
+    setRentalForm((current) => ({
+      ...current,
+      rental_type: rentalType,
+      vehicle_id: "",
+      partner_name: "",
+      car_type: "",
+      plate_number: "",
+      customer_name: "",
+      normal_rate: "",
+      daily_rate: "0",
+      selling_price: "",
+      contract_setor: rentalType === "contract_own_vehicle" ? "0" : "",
+      contract_sale: "",
+    }));
   }
   function selectRentalVehicle(vehicleId: string) {
     const vehicle = vehicles.find((item) => item.id === vehicleId);
@@ -129,18 +170,23 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
       vehicle_id: vehicle?.id ?? "",
       car_type: vehicle?.car_type ?? "",
       plate_number: vehicle?.plate_number ?? "",
-      ...(vehicle ? { daily_rate: String(vehicle.default_price ?? 0) } : {}),
+      ...(vehicle && !isContractRentalType(current.rental_type)
+        ? { daily_rate: String(vehicle.default_price ?? 0) }
+        : {}),
     }));
   }
   function editRental(rental: FleetRental) {
     setRentalForm({
-      id: rental.id, vehicle_id: rental.vehicle_id ?? "", city: rental.city === "Belum dipilih" ? "" : rental.city,
+      id: rental.id, vehicle_id: rental.vehicle_id ?? "", rental_type: rental.rental_type,
+      partner_name: rental.partner_name ?? "", city: rental.city === "Belum dipilih" ? "" : rental.city,
       car_type: rental.car_type, plate_number: rental.plate_number, customer_name: rental.customer_name,
       whatsapp: rental.whatsapp ?? "", start_date: rental.start_date, end_date: rental.end_date,
       start_time: rental.start_time?.slice(0, 5) ?? "10:00", end_time: rental.end_time?.slice(0, 5) ?? "10:00",
       rental_mode: rental.rental_mode, service: rental.service, route: rental.route ?? "",
       normal_rate: rental.normal_rate === null ? "" : String(rental.normal_rate),
       daily_rate: String(rental.daily_rate), selling_price: rental.selling_price === null ? "" : String(rental.selling_price),
+      contract_setor: rental.contract_setor === null ? "" : String(rental.contract_setor),
+      contract_sale: rental.contract_sale === null ? "" : String(rental.contract_sale),
       deposit: String(rental.deposit), paid: String(rental.paid), driver_cost: String(rental.driver_cost),
       payment_status: rental.payment_status, booking_status: rental.booking_status, notes: rental.notes ?? "",
     });
@@ -151,6 +197,14 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
     event.preventDefault();
     const duration = rentalDuration(rentalForm.start_date, rentalForm.end_date, rentalForm.rental_mode, rentalForm.start_time, rentalForm.end_time);
     const selectedVehicle = vehicles.find((vehicle) => vehicle.id === rentalForm.vehicle_id);
+    if (usesOwnVehicle && !selectedVehicle) {
+      window.alert("Pilih unit kendaraan sendiri untuk kategori ini.");
+      return;
+    }
+    if (usesPartnerVehicle && !rentalForm.partner_name.trim()) {
+      window.alert("Nama pemilik atau mitra kendaraan wajib diisi.");
+      return;
+    }
     if (rentalForm.vehicle_id && !selectedVehicle) {
       window.alert("Pilih unit kendaraan sendiri yang masih tersedia.");
       return;
@@ -159,20 +213,38 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
       window.alert("Kota, kendaraan, nomor polisi, dan nama pelanggan wajib diisi."); return;
     }
     if (!duration) { window.alert("Periksa kembali tanggal dan jam mulai/selesai booking."); return; }
-    const amounts = [rentalForm.normal_rate ? money(rentalForm.normal_rate) : null, rentalForm.selling_price ? money(rentalForm.selling_price) : null, money(rentalForm.daily_rate), money(rentalForm.deposit), money(rentalForm.paid), money(rentalForm.driver_cost)].filter((value): value is number => value !== null);
+    if (isContract && (!rentalForm.contract_setor.trim() || !rentalForm.contract_sale.trim())) {
+      window.alert("Nilai setor dan jual kontrak wajib diisi.");
+      return;
+    }
+    const amounts = [
+      !isContract && rentalForm.rental_type === "rent_to_rent_partner_to_guest" && rentalForm.normal_rate ? money(rentalForm.normal_rate) : null,
+      !isContract && rentalForm.selling_price ? money(rentalForm.selling_price) : null,
+      isContract ? money(rentalForm.contract_setor) : money(rentalForm.daily_rate),
+      isContract ? money(rentalForm.contract_sale) : null,
+      money(rentalForm.deposit),
+      money(rentalForm.paid),
+      money(rentalForm.driver_cost),
+    ].filter((value): value is number => value !== null);
     if (amounts.some((amount) => !Number.isSafeInteger(amount) || amount < 0 || amount > 10_000_000_000)) {
       window.alert("Periksa nominal harga, deposit, pembayaran, dan biaya operasional."); return;
     }
     const payload: RentalBookingInput = {
-      ...(rentalForm.id ? { id: rentalForm.id } : {}), vehicle_id: selectedVehicle?.id ?? null,
+      ...(rentalForm.id ? { id: rentalForm.id } : {}),
+      vehicle_id: usesOwnVehicle ? selectedVehicle?.id ?? null : null,
+      rental_type: rentalForm.rental_type,
+      partner_name: usesPartnerVehicle ? rentalForm.partner_name.trim() : null,
+      contract_setor: isContract ? money(rentalForm.contract_setor) : null,
+      contract_sale: isContract ? money(rentalForm.contract_sale) : null,
       city: rentalForm.city.trim(), car_type: selectedVehicle?.car_type ?? rentalForm.car_type.trim(), plate_number: selectedVehicle?.plate_number ?? rentalForm.plate_number.trim(),
       customer_name: rentalForm.customer_name.trim(), whatsapp: rentalForm.whatsapp.trim() || null,
       start_date: rentalForm.start_date, end_date: rentalForm.end_date, rental_mode: rentalForm.rental_mode,
       start_time: rentalForm.rental_mode === "24jam" ? rentalForm.start_time : null,
       end_time: rentalForm.rental_mode === "24jam" ? rentalForm.end_time : null,
       service: rentalForm.service, route: rentalForm.route.trim() || null,
-      normal_rate: rentalForm.normal_rate ? money(rentalForm.normal_rate) : null,
-      daily_rate: money(rentalForm.daily_rate), selling_price: rentalForm.selling_price ? money(rentalForm.selling_price) : null,
+      normal_rate: rentalForm.rental_type === "rent_to_rent_partner_to_guest" && rentalForm.normal_rate ? money(rentalForm.normal_rate) : null,
+      daily_rate: isContract ? 0 : money(rentalForm.daily_rate),
+      selling_price: isContract || !rentalForm.selling_price ? null : money(rentalForm.selling_price),
       deposit: money(rentalForm.deposit), paid: money(rentalForm.paid), driver_cost: money(rentalForm.driver_cost),
       payment_status: rentalForm.payment_status, booking_status: rentalForm.booking_status, notes: rentalForm.notes.trim() || null,
     };
@@ -216,25 +288,31 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
       <section className={cardClass}><h3 className="mb-4 text-lg font-bold">Mobil sedang berjalan</h3><RentalTable rentals={runningRentals.slice(0, 8)} onEdit={editRental} /></section>
     </>}
 
-    {section === "vehicles" && <section className="space-y-5"><div><h2 className="text-2xl font-bold">Data Kendaraan</h2><p className="text-sm text-muted-foreground">Tambah dan kelola kendaraan armada.</p></div>
+    {section === "vehicles" && <section className="space-y-5"><div><h2 className="text-2xl font-bold">Data Kendaraan</h2><p className="text-sm text-muted-foreground">Tambah dan kelola kendaraan armada. Kolom jadwal menghitung rental aktif yang terhubung ke setiap mobil, termasuk mobil yang dipakai teman.</p></div>
       <form onSubmit={submitVehicle} className={`${cardClass} grid gap-4 md:grid-cols-4`}>
         <Field label="Jenis mobil *"><input required value={vehicleForm.car_type} onChange={(e) => setVehicleForm((v) => ({ ...v, car_type: e.target.value }))} className={inputClass} /></Field>
         <Field label="Nomor polisi *"><input required value={vehicleForm.plate_number} onChange={(e) => setVehicleForm((v) => ({ ...v, plate_number: e.target.value }))} className={inputClass} /></Field>
         <Field label="Harga sewa per hari"><input inputMode="numeric" value={formatRupiahInput(vehicleForm.default_price)} onChange={(e) => setVehicleForm((v) => ({ ...v, default_price: formatRupiahInput(e.target.value) }))} className={inputClass} /></Field>
         <div className="flex items-end gap-2"><button disabled={vehicleSaving} className="rounded-xl bg-slate-950 px-4 py-2.5 text-white disabled:opacity-50">{vehicleSaving ? "Menyimpan..." : vehicleForm.id ? "Simpan Perubahan" : "Tambah Kendaraan"}</button>{vehicleForm.id && <button type="button" onClick={() => setVehicleForm({ id: "", car_type: "", plate_number: "", default_price: "0" })} className="rounded-xl border px-4 py-2.5">Batal</button>}</div>
       </form>
-      <div className={cardClass}><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm"><thead><tr className="border-b text-muted-foreground"><th className="p-3">Mobil / Plat</th><th className="p-3">Harga / Hari</th><th className="p-3">Status</th><th className="p-3">Pajak</th><th className="p-3">Aksi</th></tr></thead><tbody>{vehicles.map((vehicle) => <tr key={vehicle.id} className="border-b"><td className="p-3">{vehicle.car_type}<div className="text-xs text-muted-foreground">{vehicle.plate_number}</div></td><td className="p-3">{formatRupiah(vehicle.default_price ?? 0)}</td><td className="p-3">{vehicle.status}</td><td className="p-3">{vehicleTaxStatus(vehicle.tax_date)}</td><td className="p-3"><div className="flex gap-2"><button type="button" onClick={() => setVehicleForm({ id: vehicle.id, car_type: vehicle.car_type, plate_number: vehicle.plate_number, default_price: String(vehicle.default_price ?? 0) })} className="rounded-lg border px-3 py-1.5">Edit</button><button type="button" onClick={() => void removeVehicle(vehicle)} className="rounded-lg border border-red-200 px-3 py-1.5 text-red-700">Hapus</button></div></td></tr>)}{vehicles.length === 0 && <tr><td colSpan={5} className="p-5 text-center">Belum ada data kendaraan.</td></tr>}</tbody></table></div></div>
+      <div className={cardClass}><div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead><tr className="border-b text-muted-foreground"><th className="p-3">Mobil / Plat</th><th className="p-3">Harga / Hari</th><th className="p-3">Rental tercatat</th><th className="p-3">Status</th><th className="p-3">Pajak</th><th className="p-3">Aksi</th></tr></thead><tbody>{vehicles.map((vehicle) => <tr key={vehicle.id} className="border-b"><td className="p-3">{vehicle.car_type}<div className="text-xs text-muted-foreground">{vehicle.plate_number}</div></td><td className="p-3">{formatRupiah(vehicle.default_price ?? 0)}</td><td className="p-3 font-semibold">{rentals.filter((rental) => rental.vehicle_id === vehicle.id && !isExcludedRental(rental)).length}</td><td className="p-3">{vehicle.status}</td><td className="p-3">{vehicleTaxStatus(vehicle.tax_date)}</td><td className="p-3"><div className="flex gap-2"><button type="button" onClick={() => setVehicleForm({ id: vehicle.id, car_type: vehicle.car_type, plate_number: vehicle.plate_number, default_price: String(vehicle.default_price ?? 0) })} className="rounded-lg border px-3 py-1.5">Edit</button><button type="button" onClick={() => void removeVehicle(vehicle)} className="rounded-lg border border-red-200 px-3 py-1.5 text-red-700">Hapus</button></div></td></tr>)}{vehicles.length === 0 && <tr><td colSpan={6} className="p-5 text-center">Belum ada data kendaraan.</td></tr>}</tbody></table></div></div>
     </section>}
 
     {section === "rentals" && <section className="space-y-5">
       <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3`}><div><h2 className="text-2xl font-bold">{rentalForm.id ? "Edit Booking" : "Catat Booking"}</h2><p className="mt-1 text-sm text-muted-foreground">Jadwal booking dan mobil berjalan punya daftar masing-masing.</p></div><button type="button" onClick={() => setRentalForm(emptyRental())} className={buttonClass}>+ Booking Baru</button></div>
       <form onSubmit={submitRental} className={`${cardClass} space-y-5`}>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Field label="Jenis transaksi *"><select value={rentalForm.rental_type} onChange={(event) => selectRentalType(event.target.value as FleetRentalType)} className={inputClass}>{rentalTypeOptions.map((type) => <option key={type} value={type}>{FLEET_RENTAL_TYPE_LABELS[type]}</option>)}</select></Field>
           <Field label="Kota tujuan *"><input required value={rentalForm.city} onChange={(e) => updateRental("city", e.target.value)} placeholder="Contoh: Jakarta" className={inputClass} /></Field>
-          <Field label="Unit kendaraan sendiri"><select value={rentalForm.vehicle_id} onChange={(event) => selectRentalVehicle(event.target.value)} className={inputClass}><option value="">Mitra / rent to rent (isi manual)</option>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.car_type} · {vehicle.plate_number}</option>)}</select></Field>
-          <Field label="Jenis mobil *"><input required value={rentalForm.car_type} onChange={(e) => updateRental("car_type", e.target.value)} placeholder="Contoh: Toyota Avanza" readOnly={Boolean(rentalForm.vehicle_id)} className={inputClass} /></Field>
-          <Field label="Nomor polisi *"><input required value={rentalForm.plate_number} onChange={(e) => updateRental("plate_number", e.target.value)} readOnly={Boolean(rentalForm.vehicle_id)} className={inputClass} /></Field>
-          <Field label="Nama pelanggan *"><input required value={rentalForm.customer_name} onChange={(e) => updateRental("customer_name", e.target.value)} className={inputClass} /></Field>
+          {usesOwnVehicle ? <>
+            <Field label="Unit kendaraan sendiri *"><select required value={rentalForm.vehicle_id} onChange={(event) => selectRentalVehicle(event.target.value)} className={inputClass}><option value="">Pilih unit armada sendiri</option>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.car_type} · {vehicle.plate_number}</option>)}</select></Field>
+            <div className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">Data mobil dan plat akan diambil dari armada kendaraan sendiri.</div>
+          </> : <>
+            <Field label="Nama pemilik / mitra *"><input required value={rentalForm.partner_name} onChange={(e) => updateRental("partner_name", e.target.value)} className={inputClass} /></Field>
+            <Field label="Jenis mobil *"><input required value={rentalForm.car_type} onChange={(e) => updateRental("car_type", e.target.value)} placeholder="Contoh: Toyota Avanza" className={inputClass} /></Field>
+            <Field label="Nomor polisi *"><input required value={rentalForm.plate_number} onChange={(e) => updateRental("plate_number", e.target.value)} className={inputClass} /></Field>
+          </>}
+          <Field label={`${isOwnVehicleToPartner ? "Nama teman / pemakai" : "Nama pelanggan / tamu"} *`}><input required value={rentalForm.customer_name} onChange={(e) => updateRental("customer_name", e.target.value)} className={inputClass} /></Field>
           <Field label="No. WhatsApp"><input inputMode="tel" value={rentalForm.whatsapp} onChange={(e) => updateRental("whatsapp", e.target.value)} className={inputClass} /></Field>
           <Field label="Mode sewa"><select value={rentalForm.rental_mode} onChange={(e) => updateRental("rental_mode", e.target.value as RentalForm["rental_mode"])} className={inputClass}><option value="Kalender">Harian (tanggal kalender)</option><option value="24jam">24 jam</option></select></Field>
           <Field label="Tanggal mulai *"><input required type="date" value={rentalForm.start_date} onChange={(e) => updateRental("start_date", e.target.value)} className={inputClass} /></Field>
@@ -243,9 +321,14 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
           {rentalForm.rental_mode === "24jam" && <Field label="Jam selesai *"><input required type="time" value={rentalForm.end_time} onChange={(e) => updateRental("end_time", e.target.value)} className={inputClass} /></Field>}
           <Field label="Layanan"><select value={rentalForm.service} onChange={(e) => updateRental("service", e.target.value)} className={inputClass}><option>Dengan Sopir</option><option>Lepas Kunci</option></select></Field>
           <Field label="Rute"><input value={rentalForm.route} onChange={(e) => updateRental("route", e.target.value)} className={inputClass} /></Field>
-          <Field label="Harga normal per hari"><input inputMode="numeric" value={formatRupiahInput(rentalForm.normal_rate)} onChange={(e) => updateRental("normal_rate", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
-          <Field label="Harga jual per hari *"><input required inputMode="numeric" value={formatRupiahInput(rentalForm.daily_rate)} onChange={(e) => updateRental("daily_rate", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
-          <Field label="Total jual sesuai invoice"><input inputMode="numeric" value={formatRupiahInput(rentalForm.selling_price)} onChange={(e) => updateRental("selling_price", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
+          {isContract ? <>
+            <Field label="Setor dalam kontrak *"><input required inputMode="numeric" value={formatRupiahInput(rentalForm.contract_setor)} onChange={(e) => updateRental("contract_setor", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
+            <Field label="Jual ke tamu dalam kontrak *"><input required inputMode="numeric" value={formatRupiahInput(rentalForm.contract_sale)} onChange={(e) => updateRental("contract_sale", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
+          </> : <>
+            {rentalForm.rental_type === "rent_to_rent_partner_to_guest" && <Field label="Harga setor per hari"><input inputMode="numeric" value={formatRupiahInput(rentalForm.normal_rate)} onChange={(e) => updateRental("normal_rate", formatRupiahInput(e.target.value))} className={inputClass} /></Field>}
+            <Field label={`${isOwnVehicleToPartner ? "Pendapatan per hari *" : "Harga jual per hari *"}`}><input required inputMode="numeric" value={formatRupiahInput(rentalForm.daily_rate)} onChange={(e) => updateRental("daily_rate", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
+            <Field label="Total jual sesuai invoice"><input inputMode="numeric" value={formatRupiahInput(rentalForm.selling_price)} onChange={(e) => updateRental("selling_price", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
+          </>}
           <Field label="Deposit"><input inputMode="numeric" value={formatRupiahInput(rentalForm.deposit)} onChange={(e) => updateRental("deposit", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
           <Field label="Sudah dibayar"><input inputMode="numeric" value={formatRupiahInput(rentalForm.paid)} onChange={(e) => updateRental("paid", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
           <Field label="Operasional driver"><input inputMode="numeric" value={formatRupiahInput(rentalForm.driver_cost)} onChange={(e) => updateRental("driver_cost", formatRupiahInput(e.target.value))} className={inputClass} /></Field>
@@ -253,10 +336,13 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
           <Field label="Status pembayaran"><select value={rentalForm.payment_status} onChange={(e) => updateRental("payment_status", e.target.value as RentalForm["payment_status"])} className={inputClass}>{["Belum Bayar", "DP", "Lunas", "Dibatalkan"].map((status) => <option key={status}>{status}</option>)}</select></Field>
           <Field label="Catatan"><textarea value={rentalForm.notes} onChange={(e) => updateRental("notes", e.target.value)} className={`${inputClass} min-h-20`} /></Field>
         </div>
-        <p className="rounded-xl bg-muted p-3 text-sm">{rentalDuration(rentalForm.start_date, rentalForm.end_date, rentalForm.rental_mode, rentalForm.start_time, rentalForm.end_time)} hari · Estimasi tagihan {formatRupiah(rentalForm.selling_price ? money(rentalForm.selling_price) : rentalDuration(rentalForm.start_date, rentalForm.end_date, rentalForm.rental_mode, rentalForm.start_time, rentalForm.end_time) * money(rentalForm.daily_rate))}</p>
+        <p className="rounded-xl bg-muted p-3 text-sm">{isContract
+          ? <>Kontrak tetap · Jual {formatRupiah(money(rentalForm.contract_sale))} · Setor {formatRupiah(money(rentalForm.contract_setor))} · Estimasi laba {formatRupiah(money(rentalForm.contract_sale) - money(rentalForm.contract_setor) - money(rentalForm.driver_cost))}</>
+          : <>{rentalDuration(rentalForm.start_date, rentalForm.end_date, rentalForm.rental_mode, rentalForm.start_time, rentalForm.end_time)} hari · Estimasi tagihan {formatRupiah(rentalForm.selling_price ? money(rentalForm.selling_price) : rentalDuration(rentalForm.start_date, rentalForm.end_date, rentalForm.rental_mode, rentalForm.start_time, rentalForm.end_time) * money(rentalForm.daily_rate))}</>
+        }</p>
         <div className="flex flex-wrap gap-3"><button disabled={rentalSaving} className="rounded-xl bg-slate-950 px-5 py-3 font-semibold text-white disabled:opacity-50">{rentalSaving ? "Menyimpan..." : rentalForm.id ? "Simpan Perubahan" : "Simpan Booking"}</button>{rentalForm.id && <button type="button" onClick={() => setRentalForm(emptyRental())} className="rounded-xl border px-5 py-3">Batal Edit</button>}</div>
       </form>
-      <div className="flex flex-col gap-3 sm:flex-row"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari mobil / pelanggan" className={`${inputClass} sm:max-w-sm`} /><button type="button" onClick={() => void refresh()} className={buttonClass}>Segarkan</button></div>
+      <div className="flex flex-col gap-3 sm:flex-row"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari mobil / pelanggan / mitra" className={`${inputClass} sm:max-w-sm`} /><select aria-label="Filter jenis transaksi" value={rentalTypeFilter} onChange={(event) => setRentalTypeFilter(event.target.value as FleetRentalType | "all")} className={`${inputClass} sm:max-w-sm`}><option value="all">Semua jenis transaksi</option>{rentalTypeOptions.map((type) => <option key={type} value={type}>{FLEET_RENTAL_TYPE_LABELS[type]}</option>)}</select><button type="button" onClick={() => void refresh()} className={buttonClass}>Segarkan</button></div>
       <section className={cardClass}><div className="mb-4"><h3 className="text-lg font-bold">Booking · Belum berjalan ({bookings.length})</h3><p className="text-sm text-muted-foreground">Tekan tombol Google Calendar untuk membuka form acara; tekan Simpan di Google Calendar agar masuk.</p></div><RentalTable rentals={bookings} onEdit={editRental} showCalendar /></section>
       <section className={cardClass}><div className="mb-4"><h3 className="text-lg font-bold">Mobil sedang berjalan ({runningRentals.length})</h3><p className="text-sm text-muted-foreground">Daftar khusus kendaraan yang sedang disewa.</p></div><RentalTable rentals={runningRentals} onEdit={editRental} /></section>
       {otherRentals.length > 0 && <section className={cardClass}><h3 className="mb-4 text-lg font-bold">Selesai / dibatalkan / status lain ({otherRentals.length})</h3><RentalTable rentals={otherRentals} onEdit={editRental} /></section>}
@@ -270,6 +356,7 @@ function RentalTable({ rentals, onEdit, showCalendar = false }: { rentals: Fleet
   return <div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-left text-sm"><thead><tr className="border-b text-muted-foreground">{["Kota", "Mobil / Plat", "Pelanggan", "Jadwal", "Tagihan", "Status", "Aksi"].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{rentals.map((rental) => {
     const days = rentalDuration(rental.start_date, rental.end_date, rental.rental_mode, rental.start_time, rental.end_time);
     const total = rentalTotal(rental);
-    return <tr key={rental.id} className="border-b last:border-0"><td className="p-3">{rental.city}</td><td className="p-3 font-medium">{rental.car_type}<div className="text-xs text-muted-foreground">{rental.plate_number}</div><div className="text-xs text-muted-foreground">{rental.vehicle_id ? "Armada sendiri" : "Mitra / rent to rent"}</div></td><td className="p-3">{rental.customer_name}<div className="text-xs text-muted-foreground">{rental.whatsapp || "Tanpa WhatsApp"}</div></td><td className="p-3">{formatDateRangeID(rental.start_date, days, true)}<div className="text-xs text-muted-foreground">{rental.rental_mode === "24jam" ? `${rental.start_time?.slice(0, 5)}–${rental.end_time?.slice(0, 5)} · ` : ""}{days} hari</div></td><td className="p-3">{formatRupiah(total)}<div className="text-xs text-muted-foreground">Dibayar {formatRupiah(rental.paid)}</div></td><td className="p-3">{rental.booking_status}<div className="text-xs text-muted-foreground">{rental.payment_status}</div></td><td className="p-3"><div className="flex flex-wrap gap-2"><button type="button" onClick={() => onEdit(rental)} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit</button>{showCalendar && <a href={googleCalendarEventUrl(rental)} target="_blank" rel="noopener noreferrer" aria-label={`Tambah booking ${rental.customer_name} ke Google Calendar`} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Tambah ke Google Calendar</a>}</div></td></tr>;
+    const isContract = isContractRentalType(rental.rental_type);
+    return <tr key={rental.id} className="border-b last:border-0"><td className="p-3">{rental.city}</td><td className="p-3 font-medium">{rental.car_type}<div className="text-xs text-muted-foreground">{rental.plate_number}</div><div className="text-xs text-muted-foreground">{FLEET_RENTAL_TYPE_LABELS[rental.rental_type]}</div></td><td className="p-3">{rental.customer_name}<div className="text-xs text-muted-foreground">{rental.partner_name ? `Pemilik / mitra: ${rental.partner_name}` : rental.whatsapp || "Tanpa WhatsApp"}</div></td><td className="p-3">{formatDateRangeID(rental.start_date, days, true)}<div className="text-xs text-muted-foreground">{isContract ? "Kontrak tetap" : <>{rental.rental_mode === "24jam" ? `${rental.start_time?.slice(0, 5)}–${rental.end_time?.slice(0, 5)} · ` : ""}{days} hari</>}</div></td><td className="p-3">{formatRupiah(total)}<div className="text-xs text-muted-foreground">{isContract ? `Setor ${formatRupiah(rental.contract_setor ?? 0)}` : `Dibayar ${formatRupiah(rental.paid)}`}</div></td><td className="p-3">{rental.booking_status}<div className="text-xs text-muted-foreground">{rental.payment_status}</div></td><td className="p-3"><div className="flex flex-wrap gap-2"><button type="button" onClick={() => onEdit(rental)} className="rounded-lg border px-3 py-2 text-xs font-semibold">Edit</button>{showCalendar && <a href={googleCalendarEventUrl(rental)} target="_blank" rel="noopener noreferrer" aria-label={`Tambah booking ${rental.customer_name} ke Google Calendar`} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Tambah ke Google Calendar</a>}</div></td></tr>;
   })}{rentals.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">Belum ada data di bagian ini.</td></tr>}</tbody></table></div>;
 }

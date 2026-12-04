@@ -35,6 +35,8 @@ const rental: FleetRental = {
   id: "rental-1",
   city: "Jakarta",
   vehicle_id: vehicle.id,
+  rental_type: "rent_to_rent_partner_to_guest",
+  partner_name: "Mitra Rental",
   car_type: vehicle.car_type,
   plate_number: vehicle.plate_number,
   customer_name: "Pelanggan",
@@ -49,6 +51,8 @@ const rental: FleetRental = {
   normal_rate: 300000,
   daily_rate: 500000,
   selling_price: null,
+  contract_setor: null,
+  contract_sale: null,
   deposit: 100000,
   paid: 200000,
   driver_cost: 50000,
@@ -106,6 +110,52 @@ describe("fleet calculations", () => {
     const invoicePricedRental = { ...rental, daily_rate: 233_333, selling_price: 7_000_000 };
     expect(rentalTotal(invoicePricedRental)).toBe(7_000_000);
     expect(rentalNetProfit({ ...invoicePricedRental, normal_rate: null })).toBeNull();
+  });
+
+  it("uses daily income without an owner cost when our own vehicle is used by a partner", () => {
+    const partnerBooking = {
+      ...rental,
+      rental_type: "rent_to_rent_own_to_partner" as const,
+      partner_name: null,
+      normal_rate: null,
+      daily_rate: 400_000,
+      driver_cost: 50_000,
+    };
+
+    expect(rentalTotal(partnerBooking)).toBe(800_000);
+    expect(rentalNormalCost(partnerBooking)).toBe(0);
+    expect(rentalNetProfit(partnerBooking)).toBe(750_000);
+  });
+
+  it("uses fixed contract settlement and sale totals without applying rental days", () => {
+    const partnerContract = {
+      ...rental,
+      rental_type: "contract_partner_vehicle" as const,
+      vehicle_id: null,
+      partner_name: "Pemilik Mobil",
+      normal_rate: null,
+      daily_rate: 0,
+      selling_price: null,
+      contract_setor: 2_000_000,
+      contract_sale: 3_500_000,
+      driver_cost: 250_000,
+    };
+    const ownContract = {
+      ...partnerContract,
+      rental_type: "contract_own_vehicle" as const,
+      vehicle_id: vehicle.id,
+      partner_name: null,
+      contract_setor: 0,
+      contract_sale: 1_200_000,
+      driver_cost: 100_000,
+    };
+
+    expect(rentalTotal(partnerContract)).toBe(3_500_000);
+    expect(rentalNormalCost(partnerContract)).toBe(2_000_000);
+    expect(rentalNetProfit(partnerContract)).toBe(1_250_000);
+    expect(rentalTotal(ownContract)).toBe(1_200_000);
+    expect(rentalNormalCost(ownContract)).toBe(0);
+    expect(rentalNetProfit(ownContract)).toBe(1_100_000);
   });
 
   it("classifies tax dates as overdue, due soon, safe, or missing", () => {

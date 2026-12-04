@@ -20,6 +20,12 @@ vi.mock("@/lib/api", () => ({
   saveVehicle: vi.fn(),
 }));
 
+vi.mock("@/lib/invoice", () => ({
+  formatDateRangeID: (date: string) => date,
+  formatRupiah: (amount: number) => `Rp${amount}`,
+  formatRupiahInput: (value: string) => value.replace(/\D/g, ""),
+}));
+
 const vehicle: Vehicle = {
   id: "vehicle-1",
   car_type: "Toyota Avanza",
@@ -42,6 +48,10 @@ const vehicle: Vehicle = {
 const savedRental: RentalBooking = {
   id: "rental-1",
   vehicle_id: vehicle.id,
+  rental_type: "rent_to_rent_own_to_partner",
+  partner_name: null,
+  contract_setor: null,
+  contract_sale: null,
   city: "Jakarta",
   car_type: vehicle.car_type,
   plate_number: vehicle.plate_number,
@@ -85,13 +95,16 @@ describe("FleetManagement", () => {
       />,
     );
 
-    fireEvent.change(await screen.findByLabelText("Unit kendaraan sendiri"), {
+    fireEvent.change(await screen.findByLabelText("Jenis transaksi *"), {
+      target: { value: "rent_to_rent_own_to_partner" },
+    });
+    fireEvent.change(await screen.findByLabelText("Unit kendaraan sendiri *"), {
       target: { value: vehicle.id },
     });
     fireEvent.change(screen.getByLabelText("Kota tujuan *"), {
       target: { value: "Jakarta" },
     });
-    fireEvent.change(screen.getByLabelText("Nama pelanggan *"), {
+    fireEvent.change(screen.getByLabelText("Nama teman / pemakai *"), {
       target: { value: "Pelanggan" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan Booking" }));
@@ -100,11 +113,69 @@ describe("FleetManagement", () => {
       expect(saveRentalBooking).toHaveBeenCalledWith(
         expect.objectContaining({
           vehicle_id: vehicle.id,
+          rental_type: "rent_to_rent_own_to_partner",
+          partner_name: null,
           car_type: vehicle.car_type,
           plate_number: vehicle.plate_number,
           daily_rate: vehicle.default_price,
         }),
       );
     });
+  });
+
+  it("saves an owned-vehicle contract with fixed contract totals", async () => {
+    render(
+      <FleetManagement
+        section="rentals"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    fireEvent.change(await screen.findByLabelText("Jenis transaksi *"), {
+      target: { value: "contract_own_vehicle" },
+    });
+    fireEvent.change(screen.getByLabelText("Unit kendaraan sendiri *"), {
+      target: { value: vehicle.id },
+    });
+    fireEvent.change(screen.getByLabelText("Kota tujuan *"), {
+      target: { value: "Jakarta" },
+    });
+    fireEvent.change(screen.getByLabelText("Nama pelanggan / tamu *"), {
+      target: { value: "Pelanggan" },
+    });
+    fireEvent.change(screen.getByLabelText("Jual ke tamu dalam kontrak *"), {
+      target: { value: "1500000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Booking" }));
+
+    await waitFor(() => {
+      expect(saveRentalBooking).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rental_type: "contract_own_vehicle",
+          vehicle_id: vehicle.id,
+          contract_setor: 0,
+          contract_sale: 1_500_000,
+          daily_rate: 0,
+          selling_price: null,
+        }),
+      );
+    });
+  });
+
+  it("counts non-cancelled schedules for each owned vehicle", async () => {
+    vi.mocked(listRentalBookings).mockResolvedValue([savedRental]);
+
+    render(
+      <FleetManagement
+        section="vehicles"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    expect(await screen.findByRole("cell", { name: "1" })).toBeInTheDocument();
   });
 });

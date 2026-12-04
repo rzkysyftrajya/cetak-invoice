@@ -334,7 +334,7 @@ Jalankan perintah tersebut setelah mengganti `<EMAIL_AKUN>` dengan email akun ya
 
 ## Catatan rental armada sendiri dan mitra
 
-Dashboard manajemen armada sekarang menjadi bagian dari aplikasi React/TanStack dan memakai tabel `vehicles` serta `rental_bookings` di Supabase; aplikasi tidak lagi memanggil `google.script.run`. Untuk mencatat rental mobil sendiri, pilih unit dari daftar **Unit kendaraan sendiri** saat membuat booking; mobil mitra atau rent to rent tetap dapat dicatat dengan mengisi jenis mobil dan nomor polisi secara manual. Pemilihan unit menghubungkan booking ke kendaraan armada yang sudah terdaftar, jadi tidak memerlukan migrasi database baru.
+Dashboard manajemen armada sekarang menjadi bagian dari aplikasi React/TanStack dan memakai tabel `vehicles` serta `rental_bookings` di Supabase; aplikasi tidak lagi memanggil `google.script.run`. Form rental membedakan empat jenis transaksi: rent to rent mobil sendiri yang dipakai teman, rent to rent mobil mitra untuk tamu, kontrak mobil mitra, dan kontrak mobil sendiri. Jenis yang memakai mobil sendiri memilih unit dari daftar armada; jenis mobil mitra mencatat nama pemilik/mitra dan detail mobil. Dengan memilih unit sendiri, pemakaian mobil tercatat di kalender termasuk saat dipakai teman. Kontrak menggunakan nilai setor dan jual tetap untuk seluruh kontrak, bukan tarif per hari. Laba kontrak dihitung dari nilai jual dikurangi setor dan biaya driver.
 
 ## Login username dan data terpisah per akun
 
@@ -372,10 +372,10 @@ referensi tidak otomatis disalin sebagai aset.
 
 1. Setelah migrasi dasar Supabase selesai, jalankan `supabase/fleet-management.sql` melalui Supabase SQL Editor.
 2. Jalankan `supabase/rental-pricing.sql` untuk menambahkan kolom harga normal per hari dan total jual sesuai invoice.
-3. Untuk memulai dengan catatan rental dan armada kosong, jalankan `supabase/clear-legacy-rental-orders.sql`. Skrip ini menghapus catatan rental yang belum memiliki kota atau berlabel Medan, lalu menghapus semua unit kendaraan. Rental lain dan invoice tetap tersimpan; referensi unit pada rental/invoice akan dikosongkan otomatis, tetapi deskripsi, harga, dan rincian invoice tidak dihapus. Klien dan pengaturan perusahaan tidak diubah.
-4. Deploy ulang aplikasi React/TanStack. Form **Rental** meminta kota tujuan, menyarankan Surabaya, Jakarta, Semarang, Makassar, Batam, dan Yogyakarta, serta mengizinkan kota lain. Kota Medan ditolak untuk order baru.
-5. Catatan rental menerima **harga normal per hari** (opsional) dan **harga jual ke tamu per hari**. Jika invoice memiliki nominal total yang tidak bisa diwakili tepat dengan harga harian, simpan juga **total jual sesuai invoice**; nilai ini dipakai sebagai total tagihan. Keuntungan bersih belum tersedia sampai harga normal diisi, lalu dihitung dari total jual dikurangi biaya normal dan biaya operasional driver.
-6. Dashboard menggabungkan order dari semua kota. Di **Pendapatan / Kota**, laporan menampilkan ringkasan pendapatan per kota dan dapat difilter ke kota tertentu.
+3. Jalankan `supabase/rental-categories-contracts.sql` untuk menyimpan kategori transaksi, nama mitra, serta nilai setor dan jual kontrak. Catatan lama di luar Medan dikategorikan sebagai memakai mobil mitra; catatan Medan yang tertaut ke unit armada dikategorikan sebagai mobil sendiri, sedangkan yang tidak tertaut sebagai mobil mitra. Untuk catatan luar Medan, tautan unit lama dilepas tetapi jenis mobil dan nomor polisi tetap tersimpan.
+4. Untuk memulai dengan catatan rental dan armada kosong, jalankan `supabase/clear-legacy-rental-orders.sql` setelah mempertimbangkan data yang akan dihapus. Skrip ini menghapus sebagian catatan rental lama dan semua unit kendaraan.
+5. Deploy ulang aplikasi React/TanStack. Rent to rent mobil mitra memakai setor per hari; kontrak memakai total setor/jual yang tidak dikalikan dengan lama kontrak. Rent to rent mobil sendiri mencatat pendapatan tanpa setor kendaraan; kontrak mobil sendiri otomatis memakai setor Rp0 tetapi nilai ini dapat diedit.
+6. Keuntungan bersih dihitung dari pendapatan dikurangi setor/biaya unit dan operasional driver. Dashboard menggabungkan transaksi semua kota; laporan mingguan juga menampilkan jenis transaksi dan mitra.
 7. Data yang sebelumnya hanya berada di Google Sheets tidak disalin otomatis. Jika masih diperlukan, ekspor dan impor hanya catatan rental yang ingin dipertahankan sebelum menjalankan skrip pembersihan.
 
 ## Build with Lovable
