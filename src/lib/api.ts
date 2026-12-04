@@ -318,6 +318,7 @@ export type RentalBookingRequest = {
   customer_name: string;
   whatsapp: string;
   car_type: string;
+  booking_date: string | null;
   status: RentalBookingRequestStatus;
   created_at: string;
   updated_at: string;
@@ -327,6 +328,7 @@ export type RentalBookingRequestInput = Pick<
   RentalBookingRequest,
   "customer_name" | "whatsapp" | "car_type"
 > & {
+  booking_date: string;
   id?: string;
   status?: RentalBookingRequestStatus;
 };
@@ -334,7 +336,7 @@ export type RentalBookingRequestInput = Pick<
 export async function listRentalBookingRequests(): Promise<RentalBookingRequest[]> {
   const { data, error } = await supabase
     .from("rental_booking_requests")
-    .select("id,customer_name,whatsapp,car_type,status,created_at,updated_at")
+    .select("id,customer_name,whatsapp,car_type,booking_date,status,created_at,updated_at")
     .order("created_at", { ascending: false });
   throwIf(error);
   return data ?? [];
@@ -349,12 +351,12 @@ export async function saveRentalBookingRequest(
         .from("rental_booking_requests")
         .update(values)
         .eq("id", id)
-        .select("id,customer_name,whatsapp,car_type,status,created_at,updated_at")
+        .select("id,customer_name,whatsapp,car_type,booking_date,status,created_at,updated_at")
         .single()
     : await supabase
         .from("rental_booking_requests")
         .insert(values)
-        .select("id,customer_name,whatsapp,car_type,status,created_at,updated_at")
+        .select("id,customer_name,whatsapp,car_type,booking_date,status,created_at,updated_at")
         .single();
   throwIf(result.error);
   if (!result.data) throw new Error("Booking WhatsApp tidak berhasil disimpan");

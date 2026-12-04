@@ -97,6 +97,7 @@ export type Database = {
       };
       invoice_items: {
         Row: {
+          booking_date: string | null;
           car_type: string;
           created_at: string;
           billing_unit: string;
@@ -114,6 +115,7 @@ export type Database = {
           vehicle_id: string | null;
         };
         Insert: {
+          booking_date: string;
           car_type: string;
           created_at?: string;
           billing_unit?: string;
@@ -131,6 +133,7 @@ export type Database = {
           vehicle_id?: string | null;
         };
         Update: {
+          booking_date?: string | null;
           car_type?: string;
           billing_unit?: string;
           created_at?: string;

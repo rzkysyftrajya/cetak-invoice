@@ -330,6 +330,7 @@ export function FleetManagement({ section, onSectionChange, onDataChanged, newRe
       car_type: request.car_type,
       customer_name: request.customer_name,
       whatsapp: request.whatsapp,
+      start_date: request.booking_date ?? "",
     });
     setRentalView("schedule");
   }
@@ -668,12 +669,16 @@ function RentalTable({ rentals, onEdit, showCalendar = false }: { rentals: Fleet
   })}{rentals.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">Belum ada data di bagian ini.</td></tr>}</tbody></table></div>;
 }
 
-type BookingRequestForm = Pick<RentalBookingRequest, "customer_name" | "whatsapp" | "car_type">;
+type BookingRequestForm = Pick<
+  RentalBookingRequest,
+  "customer_name" | "whatsapp" | "car_type" | "booking_date"
+>;
 
 const emptyBookingRequest = (): BookingRequestForm => ({
   customer_name: "",
   whatsapp: "",
   car_type: "",
+  booking_date: "",
 });
 
 function RentalBookingIntake({
@@ -711,9 +716,10 @@ function RentalBookingIntake({
       customer_name: form.customer_name.trim(),
       whatsapp: form.whatsapp.trim(),
       car_type: form.car_type.trim(),
+      booking_date: form.booking_date.trim(),
     };
-    if (!request.customer_name || !request.whatsapp || !request.car_type) {
-      window.alert("Nama pelanggan, nomor WhatsApp, dan tipe mobil wajib diisi.");
+    if (!request.customer_name || !request.whatsapp || !request.car_type || !request.booking_date) {
+      window.alert("Nama pelanggan, nomor WhatsApp, tipe mobil, dan tanggal booking wajib diisi.");
       return;
     }
 
@@ -743,6 +749,7 @@ function RentalBookingIntake({
       customer_name: request.customer_name,
       whatsapp: request.whatsapp,
       car_type: request.car_type,
+      booking_date: request.booking_date ?? "",
     });
     setEditingId(request.id);
   }
@@ -751,6 +758,10 @@ function RentalBookingIntake({
     request: RentalBookingRequest,
     status: RentalBookingRequestStatus,
   ) {
+    if (!request.booking_date) {
+      window.alert("Isi tanggal booking terlebih dahulu melalui tombol Edit.");
+      return;
+    }
     setUpdatingStatusId(request.id);
     try {
       const updated = await saveRentalBookingRequest({
@@ -758,6 +769,7 @@ function RentalBookingIntake({
         customer_name: request.customer_name,
         whatsapp: request.whatsapp,
         car_type: request.car_type,
+        booking_date: request.booking_date,
         status,
       });
       setRequests((current) => current.map((item) => (item.id === updated.id ? updated : item)));
@@ -790,10 +802,10 @@ function RentalBookingIntake({
             {editingId ? "Edit Booking Masuk" : "Catat Booking Masuk WhatsApp"}
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Simpan data yang sudah diketahui. Kota, jadwal rental, dan harga bisa dilengkapi nanti.
+            Isi tanggal booking dan data yang sudah diketahui. Kota, tanggal selesai, dan harga bisa dilengkapi nanti.
           </p>
         </div>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Nama pelanggan *">
             <input
               required
@@ -828,6 +840,17 @@ function RentalBookingIntake({
                 setForm((current) => ({ ...current, car_type: event.target.value }))
               }
               placeholder="Contoh: Zenix G Hybrid"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Tanggal booking *">
+            <input
+              required
+              type="date"
+              value={form.booking_date}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, booking_date: event.target.value }))
+              }
               className={inputClass}
             />
           </Field>
@@ -873,7 +896,7 @@ function RentalBookingIntake({
           <p className="text-sm text-muted-foreground">Memuat booking masuk...</p>
         ) : requests.length === 0 ? (
           <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
-            Belum ada booking masuk. Isi nama, nomor WhatsApp, dan tipe mobil untuk mencatat permintaan baru.
+            Belum ada booking masuk. Isi nama, nomor WhatsApp, tipe mobil, dan tanggal booking untuk mencatat permintaan baru.
           </p>
         ) : (
           <div className="space-y-3">
@@ -886,6 +909,12 @@ function RentalBookingIntake({
                   <h4 className="font-semibold">{request.customer_name}</h4>
                   <p className="text-sm text-muted-foreground">{request.whatsapp}</p>
                   <p className="mt-1 text-sm font-medium">{request.car_type}</p>
+                  <p className="mt-1 text-sm">
+                    Tanggal booking:{" "}
+                    {request.booking_date
+                      ? formatDateRangeID(request.booking_date, 1, true)
+                      : "Belum diisi"}
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Masuk {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(request.created_at))}
                   </p>
@@ -894,7 +923,7 @@ function RentalBookingIntake({
                   <select
                     aria-label={`Status booking ${request.customer_name}`}
                     value={request.status}
-                    disabled={updatingStatusId === request.id}
+                    disabled={updatingStatusId === request.id || !request.booking_date}
                     onChange={(event) =>
                       void updateRequestStatus(
                         request,

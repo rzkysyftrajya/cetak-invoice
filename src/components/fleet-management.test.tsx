@@ -95,6 +95,7 @@ const bookingRequest: RentalBookingRequest = {
   customer_name: "Pelanggan WhatsApp",
   whatsapp: "08123456789",
   car_type: "Zenix G Hybrid",
+  booking_date: "2026-10-22",
   status: "Baru",
   created_at: "2026-10-15T12:00:00.000Z",
   updated_at: "2026-10-15T12:00:00.000Z",
@@ -142,7 +143,11 @@ describe("FleetManagement", () => {
     fireEvent.change(screen.getByLabelText("Tipe mobil *"), {
       target: { value: bookingRequest.car_type },
     });
+    fireEvent.change(screen.getByLabelText("Tanggal booking *"), {
+      target: { value: bookingRequest.booking_date },
+    });
     expect(screen.queryByLabelText("Kota tujuan *")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Tanggal selesai *")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan Booking Masuk" }));
 
@@ -151,11 +156,12 @@ describe("FleetManagement", () => {
         customer_name: bookingRequest.customer_name,
         whatsapp: bookingRequest.whatsapp,
         car_type: bookingRequest.car_type,
+        booking_date: bookingRequest.booking_date,
       });
     });
   });
 
-  it("prefills a rental form from an initial booking without inventing city or dates", async () => {
+  it("prefills the requested booking date without inventing a city or end date", async () => {
     vi.mocked(listRentalBookingRequests).mockResolvedValue([bookingRequest]);
 
     render(
@@ -173,7 +179,7 @@ describe("FleetManagement", () => {
     expect(screen.getByLabelText("No. WhatsApp")).toHaveValue(bookingRequest.whatsapp);
     expect(screen.getByLabelText("Jenis mobil *")).toHaveValue(bookingRequest.car_type);
     expect(screen.getByLabelText("Kota tujuan *")).toHaveValue("");
-    expect(screen.getByLabelText("Tanggal mulai *")).toHaveValue("");
+    expect(screen.getByLabelText("Tanggal mulai *")).toHaveValue(bookingRequest.booking_date);
     expect(screen.getByLabelText("Tanggal selesai *")).toHaveValue("");
   });
 
