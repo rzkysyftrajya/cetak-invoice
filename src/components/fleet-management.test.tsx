@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   listRentalBookings,
+  listVehicleSales,
   listVehicles,
   saveRentalBooking,
+  saveVehicle,
+  saveVehicleSale,
   type RentalBooking,
   type Vehicle,
 } from "@/lib/api";
@@ -18,6 +21,8 @@ vi.mock("@/lib/api", () => ({
   listVehicles: vi.fn(),
   saveRentalBooking: vi.fn(),
   saveVehicle: vi.fn(),
+  listVehicleSales: vi.fn(),
+  saveVehicleSale: vi.fn(),
 }));
 
 vi.mock("@/lib/invoice", () => ({
@@ -28,6 +33,7 @@ vi.mock("@/lib/invoice", () => ({
 
 const vehicle: Vehicle = {
   id: "vehicle-1",
+  fleet_code: null,
   car_type: "Toyota Avanza",
   plate_number: "BK 1234 AB",
   brand: "Toyota",
@@ -82,6 +88,19 @@ describe("FleetManagement", () => {
     vi.mocked(listVehicles).mockResolvedValue([vehicle]);
     vi.mocked(listRentalBookings).mockResolvedValue([]);
     vi.mocked(saveRentalBooking).mockResolvedValue(savedRental);
+    vi.mocked(saveVehicle).mockResolvedValue("vehicle-new");
+    vi.mocked(listVehicleSales).mockResolvedValue([]);
+    vi.mocked(saveVehicleSale).mockResolvedValue({
+      id: "sale-1",
+      vehicle_id: vehicle.id,
+      owner_id: "owner-1",
+      sale_date: "2026-10-15",
+      buyer_name: "Pembeli",
+      sale_price: 150_000_000,
+      cost_basis: 100_000_000,
+      notes: null,
+      created_at: "2026-10-15T12:00:00.000Z",
+    });
     vi.spyOn(window, "alert").mockImplementation(() => {});
   });
 
@@ -95,14 +114,17 @@ describe("FleetManagement", () => {
       />,
     );
 
-    fireEvent.change(await screen.findByLabelText("Jenis transaksi *"), {
-      target: { value: "rent_to_rent_own_to_partner" },
+    fireEvent.change(await screen.findByLabelText("Kota tujuan *"), {
+      target: { value: "Medan" },
+    });
+    fireEvent.change(screen.getByLabelText("Mobil untuk RTR *"), {
+      target: { value: "own" },
     });
     fireEvent.change(await screen.findByLabelText("Unit kendaraan sendiri *"), {
       target: { value: vehicle.id },
     });
     fireEvent.change(screen.getByLabelText("Kota tujuan *"), {
-      target: { value: "Jakarta" },
+      target: { value: "Medan" },
     });
     fireEvent.change(screen.getByLabelText("Nama teman / pemakai *"), {
       target: { value: "Pelanggan" },
@@ -177,5 +199,69 @@ describe("FleetManagement", () => {
     );
 
     expect(await screen.findByRole("cell", { name: "1" })).toBeInTheDocument();
+  });
+
+  it("imports the visible fleet list with MOB codes and skips the duplicate plate", async () => {
+    render(
+      <FleetManagement
+        section="vehicles"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah Daftar Mobil" }));
+
+    await waitFor(() => {
+      expect(saveVehicle).toHaveBeenCalledTimes(10);
+      expect(saveVehicle).toHaveBeenCalledWith({
+        fleet_code: "MOB-002",
+        car_type: "INNOVA REBORN",
+        plate_number: "BK 1614 AFG",
+      });
+    });
+    expect(saveVehicle).not.toHaveBeenCalledWith(
+      expect.objectContaining({ fleet_code: "MOB-008" }),
+    );
+  });
+
+  it("records own-vehicle sales and calculates profit from sale price minus cost", async () => {
+    render(
+      <FleetManagement
+        section="vehicles"
+        onSectionChange={() => {}}
+        onDataChanged={() => {}}
+        newRentalRequest={0}
+      />,
+    );
+
+    fireEvent.change(await screen.findByLabelText("Mobil yang dijual *"), {
+      target: { value: vehicle.id },
+    });
+    fireEvent.change(screen.getByLabelText("Tanggal jual *"), {
+      target: { value: "2026-10-15" },
+    });
+    fireEvent.change(screen.getByLabelText("Nama pembeli *"), {
+      target: { value: "Pembeli" },
+    });
+    fireEvent.change(screen.getByLabelText("Harga jual mobil *"), {
+      target: { value: "150000000" },
+    });
+    fireEvent.change(screen.getByLabelText("Harga setor / modal mobil *"), {
+      target: { value: "100000000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Penjualan Mobil" }));
+
+    await waitFor(() => {
+      expect(saveVehicleSale).toHaveBeenCalledWith({
+        vehicle_id: vehicle.id,
+        sale_date: "2026-10-15",
+        buyer_name: "Pembeli",
+        sale_price: 150_000_000,
+        cost_basis: 100_000_000,
+        notes: null,
+      });
+    });
   });
 });

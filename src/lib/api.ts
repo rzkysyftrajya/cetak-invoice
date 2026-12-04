@@ -37,6 +37,14 @@ export function friendlyError(err: unknown): string {
     return "Struktur database Supabase belum lengkap. Jalankan ulang migrasi database yang disediakan proyek.";
   if (/rental_bookings_one_running_per_vehicle_idx/i.test(msg))
     return "Mobil ini sudah memiliki rental berstatus Berjalan. Selesaikan rental aktifnya terlebih dahulu.";
+  if (/vehicles_owner_fleet_code_key/i.test(msg))
+    return "Kode mobil tersebut sudah digunakan pada akun ini.";
+  if (/vehicles_owner_plate_number_key|vehicles_plate_number_key/i.test(msg))
+    return "Nomor polisi tersebut sudah terdaftar pada akun ini.";
+  if (/vehicle_sales_owner_vehicle_key/i.test(msg))
+    return "Mobil tersebut sudah pernah dicatat terjual.";
+  if (/Mobil tidak ditemukan atau sudah terjual/i.test(msg))
+    return "Mobil tidak ditemukan atau sudah pernah dicatat terjual.";
   if (e?.code === "23505" || /duplicate key/i.test(msg))
     return "Nomor sudah digunakan. Gunakan nomor lain.";
   if (/Akses ditolak|permission denied|row-level security/i.test(msg))
@@ -169,8 +177,9 @@ export async function listVehicles(): Promise<Vehicle[]> {
   const { data, error } = await supabase
     .from("vehicles")
     .select(
-      "id,car_type,plate_number,brand,model,year,color,transmission,capacity,status,current_km,tax_date,stnk_date,insurance_date,default_price,notes,created_at,updated_at",
+      "id,fleet_code,car_type,plate_number,brand,model,year,color,transmission,capacity,status,current_km,tax_date,stnk_date,insurance_date,default_price,notes,created_at,updated_at",
     )
+    .order("fleet_code", { ascending: true, nullsFirst: false })
     .order("car_type");
   throwIf(error);
   return data ?? [];
@@ -189,6 +198,40 @@ export async function saveVehicle(v: VehicleInput) {
 export async function deleteVehicle(id: string) {
   const { error } = await supabase.from("vehicles").delete().eq("id", id);
   throwIf(error);
+}
+
+export type VehicleSale = {
+  id: string;
+  vehicle_id: string;
+  owner_id: string;
+  sale_date: string;
+  buyer_name: string;
+  sale_price: number;
+  cost_basis: number;
+  notes: string | null;
+  created_at: string;
+};
+
+export type VehicleSaleInput = Omit<VehicleSale, "id" | "owner_id" | "created_at">;
+
+export async function listVehicleSales(): Promise<VehicleSale[]> {
+  const { data, error } = await supabase
+    .from("vehicle_sales")
+    .select("id,vehicle_id,owner_id,sale_date,buyer_name,sale_price,cost_basis,notes,created_at")
+    .order("sale_date", { ascending: false });
+  throwIf(error);
+  return data ?? [];
+}
+
+export async function saveVehicleSale(sale: VehicleSaleInput): Promise<VehicleSale> {
+  const { data, error } = await supabase
+    .from("vehicle_sales")
+    .insert(sale)
+    .select("id,vehicle_id,owner_id,sale_date,buyer_name,sale_price,cost_basis,notes,created_at")
+    .single();
+  throwIf(error);
+  if (!data) throw new Error("Data penjualan mobil tidak berhasil disimpan");
+  return data;
 }
 
 // ---------- Rental bookings ----------
@@ -246,16 +289,18 @@ export async function saveRentalBooking(booking: RentalBookingInput): Promise<Re
     booking.rental_type === undefined &&
     booking.vehicle_id !== null &&
     booking.city.toLocaleLowerCase().includes("medan");
-  const values =
-    booking.rental_type === undefined
+  const legacyRentalType: FleetRentalType = legacyOwnedVehicle
+    ? "rent_to_rent_own_to_partner"
+    : "rent_to_rent_partner_to_guest";
+  const values: Omit<RentalBookingInput, "id"> = {
+    ...bookingValues,
+    ...(booking.rental_type === undefined
       ? {
-          ...bookingValues,
-          rental_type: legacyOwnedVehicle
-            ? "rent_to_rent_own_to_partner"
-            : "rent_to_rent_partner_to_guest",
+          rental_type: legacyRentalType,
           vehicle_id: legacyOwnedVehicle ? booking.vehicle_id : null,
         }
-      : bookingValues;
+      : {}),
+  };
   const result = id
     ? await supabase.from("rental_bookings").update(values).eq("id", id).select("*").single()
     : await supabase.from("rental_bookings").insert(values).select("*").single();

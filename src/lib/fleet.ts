@@ -1,4 +1,4 @@
-export type FleetCarStatus = "Tersedia" | "Disewa" | "Servis";
+export type FleetCarStatus = "Tersedia" | "Disewa" | "Servis" | "Terjual";
 export type FleetBookingStatus = "Booking" | "Berjalan" | "Selesai" | "Dibatalkan" | "No Show";
 export type FleetPaymentStatus = "Belum Bayar" | "DP" | "Lunas" | "Dibatalkan";
 export type FleetRentalMode = "Kalender" | "24jam";
@@ -9,14 +9,15 @@ export type FleetRentalType =
   | "contract_own_vehicle";
 
 export const FLEET_RENTAL_TYPE_LABELS: Record<FleetRentalType, string> = {
-  rent_to_rent_own_to_partner: "Rent to rent · mobil sendiri dipakai teman",
-  rent_to_rent_partner_to_guest: "Rent to rent · mobil teman untuk tamu",
-  contract_partner_vehicle: "Kontrak · mobil teman",
-  contract_own_vehicle: "Kontrak · mobil sendiri",
+  rent_to_rent_own_to_partner: "RTR",
+  rent_to_rent_partner_to_guest: "RTR",
+  contract_partner_vehicle: "Kontrak (RTR)",
+  contract_own_vehicle: "Kontrak (Mobil Sendiri)",
 };
 
 export type FleetVehicle = {
   id: string;
+  fleet_code: string | null;
   car_type: string;
   plate_number: string;
   brand: string | null;

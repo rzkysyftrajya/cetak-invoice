@@ -428,11 +428,12 @@ export type Database = {
           created_at: string;
           current_km: number;
           default_price: number | null;
+          fleet_code: string | null;
           id: string;
           insurance_date: string | null;
           model: string | null;
           plate_number: string;
-          status: "Tersedia" | "Disewa" | "Servis";
+          status: "Tersedia" | "Disewa" | "Servis" | "Terjual";
           stnk_date: string | null;
           tax_date: string | null;
           transmission: string;
@@ -448,11 +449,12 @@ export type Database = {
           created_at?: string;
           current_km?: number;
           default_price?: number | null;
+          fleet_code?: string | null;
           id?: string;
           insurance_date?: string | null;
           model?: string | null;
           plate_number: string;
-          status?: "Tersedia" | "Disewa" | "Servis";
+          status?: "Tersedia" | "Disewa" | "Servis" | "Terjual";
           stnk_date?: string | null;
           tax_date?: string | null;
           transmission?: string;
@@ -468,11 +470,12 @@ export type Database = {
           created_at?: string;
           current_km?: number;
           default_price?: number | null;
+          fleet_code?: string | null;
           id?: string;
           insurance_date?: string | null;
           model?: string | null;
           plate_number?: string;
-          status?: "Tersedia" | "Disewa" | "Servis";
+          status?: "Tersedia" | "Disewa" | "Servis" | "Terjual";
           stnk_date?: string | null;
           tax_date?: string | null;
           transmission?: string;
@@ -481,6 +484,50 @@ export type Database = {
           notes?: string | null;
         };
         Relationships: [];
+      };
+      vehicle_sales: {
+        Row: {
+          buyer_name: string;
+          cost_basis: number;
+          created_at: string;
+          id: string;
+          notes: string | null;
+          owner_id: string;
+          sale_date: string;
+          sale_price: number;
+          vehicle_id: string;
+        };
+        Insert: {
+          buyer_name: string;
+          cost_basis: number;
+          created_at?: string;
+          id?: string;
+          notes?: string | null;
+          owner_id?: string;
+          sale_date: string;
+          sale_price: number;
+          vehicle_id: string;
+        };
+        Update: {
+          buyer_name?: string;
+          cost_basis?: number;
+          created_at?: string;
+          id?: string;
+          notes?: string | null;
+          owner_id?: string;
+          sale_date?: string;
+          sale_price?: number;
+          vehicle_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_sales_vehicle_id_fkey";
+            columns: ["vehicle_id"];
+            isOneToOne: false;
+            referencedRelation: "vehicles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
     };
     Views: {

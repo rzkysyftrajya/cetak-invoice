@@ -14,6 +14,7 @@ import type { FleetRental, FleetVehicle } from "./fleet";
 
 const vehicle: FleetVehicle = {
   id: "vehicle-1",
+  fleet_code: null,
   car_type: "Avanza",
   plate_number: "BK 1234 AA",
   brand: "Toyota",
