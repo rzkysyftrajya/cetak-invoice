@@ -613,6 +613,7 @@ function Index() {
   const menuItems = [
     { key: "dashboard", label: "Dashboard" },
     { key: "rentals", label: "Rental" },
+    { key: "vehicles", label: "Data Kendaraan" },
     { key: "calendar", label: "Kalender Armada" },
     { key: "unitIncome", label: "Pendapatan / Kota" },
     { key: "invoiceDashboard", label: "Dashboard Invoice" },
