@@ -329,6 +329,7 @@ export type Database = {
           created_by: string | null;
           customer_name: string;
           daily_rate: number;
+          delivery_fee: number;
           deposit: number;
           driver_cost: number;
           end_date: string;
@@ -365,6 +366,7 @@ export type Database = {
           created_by?: string | null;
           customer_name: string;
           daily_rate?: number;
+          delivery_fee?: number;
           deposit?: number;
           driver_cost?: number;
           end_date: string;
@@ -401,6 +403,7 @@ export type Database = {
           created_by?: string | null;
           customer_name?: string;
           daily_rate?: number;
+          delivery_fee?: number;
           deposit?: number;
           driver_cost?: number;
           end_date?: string;

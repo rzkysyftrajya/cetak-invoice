@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSelfDriveService } from "./fleet";
 
 export type BankAccount = { bank: string; name: string; number: string };
 export type InvoiceTemplate = "vicky" | "boy" | "toms";
@@ -51,6 +52,8 @@ export type InvoiceInput = {
   items: InvoiceItemInput[];
   additional_charges: InvoiceAdditionalChargeInput[];
 };
+
+export const SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION = "Biaya antar-jemput mobil";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
@@ -202,6 +205,31 @@ export function newAdditionalCharge(): InvoiceAdditionalChargeInput {
     description: "",
     amount: 0,
   };
+}
+
+export function syncSelfDriveDeliveryCharge(
+  items: InvoiceItemInput[],
+  additionalCharges: InvoiceAdditionalChargeInput[],
+): InvoiceAdditionalChargeInput[] {
+  const isSelfDrive = items.some((item) => isSelfDriveService(item.service_type));
+  const hasDeliveryCharge = additionalCharges.some(
+    (charge) => charge.description === SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
+  );
+  if (isSelfDrive && !hasDeliveryCharge) {
+    return [
+      ...additionalCharges,
+      {
+        ...newAdditionalCharge(),
+        description: SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
+      },
+    ];
+  }
+  if (!isSelfDrive && hasDeliveryCharge) {
+    return additionalCharges.filter(
+      (charge) => charge.description !== SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
+    );
+  }
+  return additionalCharges;
 }
 
 export const itemSchema = z.object({

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isExcludedRental,
   isMedanCity,
+  isSelfDriveService,
   rentalDuration,
   rentalNetProfit,
   rentalNormalCost,
@@ -51,6 +52,7 @@ const rental: FleetRental = {
   route: null,
   normal_rate: 300000,
   daily_rate: 500000,
+  delivery_fee: 0,
   selling_price: null,
   contract_setor: null,
   contract_sale: null,
@@ -111,6 +113,15 @@ describe("fleet calculations", () => {
     const invoicePricedRental = { ...rental, daily_rate: 233_333, selling_price: 7_000_000 };
     expect(rentalTotal(invoicePricedRental)).toBe(7_000_000);
     expect(rentalNetProfit({ ...invoicePricedRental, normal_rate: null })).toBeNull();
+  });
+
+  it("adds a one-time delivery fee to self-drive rentals, not other services", () => {
+    const selfDriveRental = { ...rental, service: "Lepas Kunci", delivery_fee: 200_000 };
+    expect(rentalTotal(selfDriveRental)).toBe(1_200_000);
+    expect(rentalTotal({ ...selfDriveRental, selling_price: 7_000_000 })).toBe(7_200_000);
+    expect(rentalTotal({ ...selfDriveRental, service: "Dengan Sopir" })).toBe(1_000_000);
+    expect(isSelfDriveService("Rent To Rent (LK)")).toBe(true);
+    expect(isSelfDriveService("Rent To Rent (All In)")).toBe(false);
   });
 
   it("uses daily income without an owner cost when our own vehicle is used by a partner", () => {

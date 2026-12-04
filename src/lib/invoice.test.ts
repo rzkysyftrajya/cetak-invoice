@@ -13,6 +13,9 @@ import {
   invoiceFilename,
   lineTotal,
   parseRupiah,
+  newItem,
+  syncSelfDriveDeliveryCharge,
+  SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
 } from "./invoice";
 
 describe("invoice rules", () => {
@@ -43,6 +46,22 @@ describe("invoice rules", () => {
     expect(
       grandTotal([{ quantity: 6, unit_price: 350000 }], [{ amount: 200000 }, { amount: 50000 }]),
     ).toBe(2350000);
+  });
+  it("adds and removes a one-time delivery charge when a lepas-kunci service is present", () => {
+    const selfDriveItem = { ...newItem(), service_type: "Lepas Kunci" };
+    const charge = {
+      key: "delivery",
+      description: SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
+      amount: 125000,
+    };
+    expect(syncSelfDriveDeliveryCharge([selfDriveItem], [])).toEqual([
+      expect.objectContaining({
+        description: SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
+        amount: 0,
+      }),
+    ]);
+    expect(syncSelfDriveDeliveryCharge([newItem()], [charge])).toEqual([]);
+    expect(syncSelfDriveDeliveryCharge([selfDriveItem], [charge])).toEqual([charge]);
   });
   it("formats Rupiah as Rp1.350.000", () => {
     expect(formatRupiah(1350000)).toBe("Rp1.350.000");

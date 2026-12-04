@@ -54,6 +54,7 @@ export type FleetRental = {
   route: string | null;
   normal_rate: number | null;
   daily_rate: number;
+  delivery_fee: number;
   selling_price: number | null;
   contract_setor: number | null;
   contract_sale: number | null;
@@ -124,10 +125,17 @@ export function isOwnVehicleRentalType(type: FleetRentalType): boolean {
   return type === "rent_to_rent_own_to_partner" || type === "contract_own_vehicle";
 }
 
+export function isSelfDriveService(service: string): boolean {
+  const normalized = service.toLowerCase();
+  return normalized.includes("lepas kunci") || normalized.includes("(lk)");
+}
+
 export function rentalTotal(
   rental: Pick<
     FleetRental,
     | "rental_type"
+    | "service"
+    | "delivery_fee"
     | "contract_sale"
     | "start_date"
     | "end_date"
@@ -138,11 +146,12 @@ export function rentalTotal(
     | "selling_price"
   >,
 ): number {
+  const deliveryFee = isSelfDriveService(rental.service) ? rental.delivery_fee : 0;
   if (isContractRentalType(rental.rental_type)) {
     if (rental.contract_sale === null) throw new Error("Nilai jual kontrak belum diisi");
-    return rental.contract_sale;
+    return rental.contract_sale + deliveryFee;
   }
-  if (rental.selling_price !== null) return rental.selling_price;
+  if (rental.selling_price !== null) return rental.selling_price + deliveryFee;
   return (
     rentalDuration(
       rental.start_date,
@@ -150,7 +159,9 @@ export function rentalTotal(
       rental.rental_mode,
       rental.start_time,
       rental.end_time,
-    ) * rental.daily_rate
+    ) *
+      rental.daily_rate +
+    deliveryFee
   );
 }
 
@@ -196,6 +207,8 @@ export function rentalNetProfit(
     | "daily_rate"
     | "selling_price"
     | "rental_type"
+    | "service"
+    | "delivery_fee"
     | "contract_setor"
     | "contract_sale"
     | "driver_cost"

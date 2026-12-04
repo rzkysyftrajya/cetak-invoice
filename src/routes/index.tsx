@@ -22,7 +22,7 @@ import {
   SheetTrigger,
 } from "../components/ui/sheet";
 import { FleetManagement } from "../components/fleet-management";
-import { isMedanCity, rentalTotal } from "../lib/fleet";
+import { isMedanCity, isSelfDriveService, rentalTotal } from "../lib/fleet";
 import {
   deleteInvoice as deleteCloudInvoice,
   friendlyError,
@@ -63,6 +63,8 @@ import {
   newAdditionalCharge,
   newItem,
   parseRupiah,
+  SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION,
+  syncSelfDriveDeliveryCharge,
   todayISO,
   type CompanySettings,
   type InvoiceAdditionalChargeInput,
@@ -116,6 +118,7 @@ type RentalFormState = {
   start_date: string;
   end_date: string;
   service: string;
+  delivery_fee: string;
   route: string;
   normal_rate: string;
   daily_rate: string;
@@ -138,6 +141,7 @@ function emptyRentalForm(): RentalFormState {
     start_date: today,
     end_date: today,
     service: "Dengan Sopir",
+    delivery_fee: "0",
     route: "",
     normal_rate: "",
     daily_rate: "0",
@@ -648,9 +652,8 @@ function Index() {
   }
 
   function updateItem(index: number, field: keyof InvoiceItemInput, value: string | number | null) {
-    setForm((current) => ({
-      ...current,
-      items: current.items.map((item, itemIndex) => {
+    setForm((current) => {
+      const items = current.items.map((item, itemIndex) => {
         if (itemIndex !== index) return item;
         const nextItem = { ...item, [field]: value };
         if (field === "billing_unit") {
@@ -664,8 +667,16 @@ function Index() {
         if (field === "quantity") nextItem.quantity = Number(value) || 0;
         if (field === "unit_price") nextItem.unit_price = parseRupiah(String(value));
         return nextItem;
-      }),
-    }));
+      });
+      return {
+        ...current,
+        items,
+        additional_charges: syncSelfDriveDeliveryCharge(
+          items,
+          current.additional_charges ?? [],
+        ),
+      };
+    });
   }
 
   function updateAdditionalCharge(
@@ -742,13 +753,20 @@ function Index() {
   }
 
   function removeItemRow(index: number) {
-    setForm((current) => ({
-      ...current,
-      items:
+    setForm((current) => {
+      const items =
         current.items.length > 1
           ? current.items.filter((_, itemIndex) => itemIndex !== index)
-          : current.items,
-    }));
+          : current.items;
+      return {
+        ...current,
+        items,
+        additional_charges: syncSelfDriveDeliveryCharge(
+          items,
+          current.additional_charges ?? [],
+        ),
+      };
+    });
   }
 
   function resetForm() {
@@ -777,7 +795,10 @@ function Index() {
       id: invoice.id,
       invoice_number: invoice.invoice_number,
       client_id: invoice.client_id ?? null,
-      additional_charges: invoice.additional_charges ?? [],
+      additional_charges: syncSelfDriveDeliveryCharge(
+        invoice.items,
+        invoice.additional_charges ?? [],
+      ),
     });
     setSelectedInvoiceId(invoice.id);
     setShowPreview(false);
@@ -792,10 +813,13 @@ function Index() {
         invoice_number: await nextInvoiceNumber(),
         status: "draft",
         items: invoice.items.map((item) => ({ ...item, key: makeId("item") })),
-        additional_charges: (invoice.additional_charges ?? []).map((charge) => ({
-          ...charge,
-          key: makeId("charge"),
-        })),
+        additional_charges: syncSelfDriveDeliveryCharge(
+          invoice.items,
+          (invoice.additional_charges ?? []).map((charge) => ({
+            ...charge,
+            key: makeId("charge"),
+          })),
+        ),
       };
       setForm(duplicate);
       setSelectedInvoiceId(null);
@@ -853,6 +877,18 @@ function Index() {
       window.alert(
         "Terdapat biaya tambahan yang belum valid. Isi keterangan dan pastikan nominalnya tidak negatif.",
       );
+      return;
+    }
+    if (
+      form.items.some((item) => isSelfDriveService(item.service_type)) &&
+      !(form.additional_charges ?? []).some(
+        (charge) =>
+          charge.description === SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION &&
+          Number.isInteger(charge.amount) &&
+          charge.amount > 0,
+      )
+    ) {
+      window.alert("Isi nominal biaya antar-jemput mobil untuk layanan Lepas Kunci.");
       return;
     }
 
@@ -986,6 +1022,7 @@ function Index() {
       start_date: booking.start_date,
       end_date: booking.end_date,
       service: booking.service,
+      delivery_fee: String(booking.delivery_fee),
       route: booking.route ?? "",
       normal_rate: booking.normal_rate === null ? "" : String(booking.normal_rate),
       daily_rate: String(booking.daily_rate),
@@ -1028,8 +1065,20 @@ function Index() {
       window.alert("Tanggal selesai harus sama dengan atau setelah tanggal mulai.");
       return;
     }
+    if (isSelfDriveService(rentalForm.service) && parseRupiah(rentalForm.delivery_fee) <= 0) {
+      window.alert("Biaya antar-jemput mobil wajib diisi untuk layanan Lepas Kunci.");
+      return;
+    }
     if (
-      [normalRate, dailyRate, deposit, paid].some(
+      [
+        normalRate,
+        dailyRate,
+        deposit,
+        paid,
+        ...(isSelfDriveService(rentalForm.service)
+          ? [parseRupiah(rentalForm.delivery_fee)]
+          : []),
+      ].some(
         (amount) => !Number.isSafeInteger(amount) || amount < 0 || amount > 10_000_000_000,
       )
     ) {
@@ -1048,6 +1097,9 @@ function Index() {
       start_date: rentalForm.start_date,
       end_date: rentalForm.end_date,
       service: rentalForm.service,
+      delivery_fee: isSelfDriveService(rentalForm.service)
+        ? parseRupiah(rentalForm.delivery_fee)
+        : 0,
       route: rentalForm.route.trim() || null,
       daily_rate: dailyRate,
       normal_rate: normalRate,
@@ -1817,6 +1869,26 @@ function Index() {
                     </select>
                   </label>
                   <label className="space-y-2 text-sm">
+                    <span className="font-medium text-foreground">
+                      Biaya antar-jemput mobil{isSelfDriveService(rentalForm.service) ? " *" : " (Lepas Kunci)"}
+                    </span>
+                    <input
+                      required={isSelfDriveService(rentalForm.service)}
+                      inputMode="numeric"
+                      value={formatRupiahInput(rentalForm.delivery_fee)}
+                      onChange={(event) =>
+                        setRentalForm((current) => ({
+                          ...current,
+                          delivery_fee: formatRupiahInput(event.target.value),
+                        }))
+                      }
+                      className="w-full rounded-xl border border-input bg-background px-3 py-2.5"
+                    />
+                    <span className="text-xs text-muted-foreground">
+                      Sekali bayar untuk Lepas Kunci; tidak dikalikan jumlah hari.
+                    </span>
+                  </label>
+                  <label className="space-y-2 text-sm">
                     <span className="font-medium text-foreground">Tujuan / rute</span>
                     <input
                       value={rentalForm.route}
@@ -2221,6 +2293,7 @@ function Index() {
                             onChange={(event) =>
                               updateItem(index, "service_type", event.target.value)
                             }
+                            placeholder="Contoh: Dengan Sopir atau Lepas Kunci"
                             className="w-full rounded-xl border border-input bg-background px-3 py-2.5 outline-none ring-0 transition focus:border-ring"
                           />
                         </label>
@@ -2324,7 +2397,7 @@ function Index() {
                         Biaya Tambahan Layanan / Operasional
                       </h3>
                       <p className="text-sm text-muted-foreground">
-                        Biaya sekali bayar, tidak dikalikan jumlah hari rental.
+                        Biaya sekali bayar, tidak dikalikan jumlah hari rental. Layanan Lepas Kunci menambahkan biaya antar-jemput.
                       </p>
                     </div>
                     <button
@@ -2336,7 +2409,35 @@ function Index() {
                     </button>
                   </div>
 
-                  {(form.additional_charges ?? []).map((charge, index) => (
+                  {(form.additional_charges ?? []).map((charge, index) =>
+                    charge.description === SELF_DRIVE_DELIVERY_CHARGE_DESCRIPTION ? (
+                      <div
+                        key={charge.key || index}
+                        className="rounded-[24px] border border-amber-200 bg-amber-50 p-4"
+                      >
+                        <label className="space-y-2 text-sm">
+                          <span className="font-medium text-foreground">
+                            Biaya antar-jemput mobil (sekali bayar) *
+                          </span>
+                          <input
+                            required
+                            inputMode="numeric"
+                            value={formatRupiahInput(charge.amount)}
+                            onChange={(event) =>
+                              updateAdditionalCharge(
+                                index,
+                                "amount",
+                                formatRupiahInput(event.target.value),
+                              )
+                            }
+                            className="w-full rounded-xl border border-input bg-background px-3 py-2.5 outline-none ring-0 transition focus:border-ring"
+                          />
+                        </label>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Otomatis ditambahkan untuk layanan Lepas Kunci dan dicetak sebagai biaya terpisah.
+                        </p>
+                      </div>
+                    ) : (
                     <div
                       key={charge.key || index}
                       className="rounded-[24px] border border-border bg-muted p-4"
@@ -2385,7 +2486,8 @@ function Index() {
                         </label>
                       </div>
                     </div>
-                  ))}
+                    )
+                  )}
                 </div>
 
                 <div className="mt-6 rounded-[24px] border border-border bg-amber-50 p-4">

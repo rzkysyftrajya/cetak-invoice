@@ -79,6 +79,7 @@ const savedRental: RentalBooking = {
   route: null,
   normal_rate: null,
   daily_rate: 450_000,
+  delivery_fee: 0,
   selling_price: null,
   deposit: 0,
   paid: 0,
@@ -197,6 +198,13 @@ describe("FleetManagement", () => {
     fireEvent.change(await screen.findByLabelText("Sumber kendaraan *"), {
       target: { value: "own" },
     });
+    expect(screen.getByLabelText(/Biaya antar-jemput mobil/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Layanan"), {
+      target: { value: "Lepas Kunci" },
+    });
+    fireEvent.change(screen.getByLabelText(/Biaya antar-jemput mobil/), {
+      target: { value: "125000" },
+    });
     fireEvent.change(await screen.findByLabelText("Unit kendaraan sendiri *"), {
       target: { value: vehicle.id },
     });
@@ -224,6 +232,7 @@ describe("FleetManagement", () => {
           car_type: vehicle.car_type,
           plate_number: vehicle.plate_number,
           daily_rate: vehicle.default_price,
+          delivery_fee: 125_000,
         }),
       );
     });

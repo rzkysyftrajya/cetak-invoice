@@ -253,6 +253,7 @@ export type RentalBookingInput = Omit<
   | "start_time"
   | "end_time"
   | "driver_cost"
+  | "delivery_fee"
   | "normal_rate"
   | "selling_price"
   | "rental_type"
@@ -271,13 +272,14 @@ export type RentalBookingInput = Omit<
   start_time?: string | null;
   end_time?: string | null;
   driver_cost?: number;
+  delivery_fee?: number;
 };
 
 export async function listRentalBookings(): Promise<RentalBooking[]> {
   const { data, error } = await supabase
     .from("rental_bookings")
     .select(
-      "id,vehicle_id,rental_type,partner_name,contract_setor,contract_sale,city,car_type,plate_number,customer_name,whatsapp,start_date,end_date,start_time,end_time,rental_mode,service,route,normal_rate,daily_rate,selling_price,deposit,paid,driver_cost,payment_status,booking_status,notes,created_at,updated_at",
+      "id,vehicle_id,rental_type,partner_name,contract_setor,contract_sale,city,car_type,plate_number,customer_name,whatsapp,start_date,end_date,start_time,end_time,rental_mode,service,route,normal_rate,daily_rate,delivery_fee,selling_price,deposit,paid,driver_cost,payment_status,booking_status,notes,created_at,updated_at",
     )
     .order("start_date", { ascending: false })
     .order("created_at", { ascending: false });
