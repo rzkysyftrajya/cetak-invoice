@@ -24,6 +24,10 @@ function dateLabel(value: string) {
   return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${value}T12:00:00`));
 }
 
+function priceLabel(value: number | null) {
+  return value === null || value === 0 ? "Belum diisi" : formatRupiah(value);
+}
+
 const styles = StyleSheet.create({
   page: { paddingTop: 24, paddingHorizontal: 28, paddingBottom: 30, fontFamily: "Helvetica", color: "#172033", fontSize: 8 },
   header: { flexDirection: "row", alignItems: "center", borderBottomWidth: 2, borderBottomColor: "#0f2747", paddingBottom: 8, marginBottom: 9 },
@@ -110,9 +114,9 @@ function WeeklyReportDocument({ rentals, company, logo, startDate, endDate, city
                 <View style={[styles.cell, styles.customer]}><Text>{rental.customer_name}</Text><Text style={styles.subText}>{rental.partner_name ? `Pemilik / mitra: ${rental.partner_name}` : rental.booking_status}{excluded ? " · Dikecualikan" : ""}</Text></View>
                 <Text style={[styles.cell, styles.city]}>{rental.city || "—"}</Text>
                 <View style={[styles.cell, styles.vehicle]}><Text>{rental.car_type} · {rental.plate_number}</Text><Text style={styles.subText}>{rental.service}</Text></View>
-                <Text style={[styles.cell, styles.money]}>{formatRupiah(rentalTotal(rental))}</Text>
-                <Text style={[styles.cell, styles.money]}>{normal === null ? "Belum diisi" : formatRupiah(normal)}</Text>
-                <Text style={[styles.cell, styles.money]}>{formatRupiah(rental.driver_cost)}</Text>
+                <Text style={[styles.cell, styles.money]}>{priceLabel(rentalTotal(rental))}</Text>
+                <Text style={[styles.cell, styles.money]}>{priceLabel(normal)}</Text>
+                <Text style={[styles.cell, styles.money]}>{priceLabel(rental.driver_cost)}</Text>
                 <Text style={[styles.cell, styles.profit]}>{excluded ? "—" : profit === null ? "Belum dihitung" : formatRupiah(profit)}</Text>
               </View>
             );
