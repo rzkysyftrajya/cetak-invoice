@@ -13,6 +13,7 @@ import {
   gpsTokenInputSchema,
   isGpsPublicSessionUsable,
 } from "./gps";
+import { readGpsHistoryPage, gpsHistoryPageSchema, type GpsHistoryReader } from "./gps-history";
 
 type AuthenticatedContext = {
   supabase: SupabaseClient<Database>;
@@ -123,6 +124,43 @@ export const listActiveGpsSessionsForMap = createServerFn({ method: "GET" })
       ...session,
       latest_location: gps_location_points[0] ?? null,
     }));
+  });
+
+export const getGpsSessionHistoryPage = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(gpsHistoryPageSchema)
+  .handler(async ({ data, context }) => {
+    const organizationId = await getGpsOrganizationId(context);
+    const reader: GpsHistoryReader = {
+      sessionBelongsToOrganization: async (sessionId, authorizedOrganizationId) => {
+        const { data: session, error } = await context.supabase
+          .from("gps_tracking_sessions")
+          .select("id")
+          .eq("id", sessionId)
+          .eq("organization_id", authorizedOrganizationId)
+          .maybeSingle();
+        throwIfGpsError("memeriksa sesi riwayat", error);
+        return session !== null;
+      },
+      readPoints: async (sessionId, offset, limit) => {
+        const {
+          data: points,
+          count,
+          error,
+        } = await context.supabase
+          .from("gps_location_points")
+          .select("id,latitude,longitude,received_at", { count: "exact" })
+          .eq("session_id", sessionId)
+          .order("received_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(offset, offset + limit - 1);
+        throwIfGpsError("memuat riwayat titik GPS", error);
+        if (count === null) throw new Error("Jumlah titik riwayat GPS tidak tersedia.");
+        return { points: points ?? [], totalCount: count };
+      },
+    };
+
+    return readGpsHistoryPage(reader, organizationId, data);
   });
 
 export const getGpsCustomerSession = createServerFn({ method: "POST" })

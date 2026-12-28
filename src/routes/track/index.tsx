@@ -4,12 +4,15 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   createGpsSession,
   finishGpsSession,
+  getGpsSessionHistoryPage,
   listActiveGpsSessionsForMap,
   listGpsSessions,
   revokeGpsSession,
 } from "@/lib/gps.functions";
 import { GpsLiveMap, type GpsMapSession } from "@/components/gps-live-map";
+import { GpsHistoryMap } from "@/components/gps-history-map";
 import { GpsNavigationLinks } from "@/components/gps-navigation-links";
+import { GPS_HISTORY_PAGE_SIZE, getGpsSessionDate, type GpsHistoryPoint } from "@/lib/gps-history";
 
 export const Route = createFileRoute("/track/")({
   component: GpsAdminTrack,
@@ -44,12 +47,20 @@ function GpsAdminTrack() {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [mapSessions, setMapSessions] = useState<GpsMapSession[]>([]);
   const [focusedSessionId, setFocusedSessionId] = useState<string | null>(null);
+  const [selectedHistorySessionId, setSelectedHistorySessionId] = useState<string | null>(null);
+  const [historyPoints, setHistoryPoints] = useState<GpsHistoryPoint[]>([]);
+  const [historyTotalCount, setHistoryTotalCount] = useState<number | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [customerFilter, setCustomerFilter] = useState("");
+  const [sessionDateFilter, setSessionDateFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [mapLoading, setMapLoading] = useState(true);
   const [mapError, setMapError] = useState("");
   const [error, setError] = useState("");
   const [createdLink, setCreatedLink] = useState("");
   const mapLoadedRef = useRef(false);
+  const historyRequestRef = useRef(0);
   const [form, setForm] = useState({
     customerName: "",
     vehicleLabel: "",
@@ -82,13 +93,64 @@ function GpsAdminTrack() {
     }
   }, []);
 
+  const loadHistory = useCallback(async (sessionId: string) => {
+    const requestId = ++historyRequestRef.current;
+    setHistoryError("");
+    setHistoryLoading(true);
+
+    try {
+      const firstPage = await getGpsSessionHistoryPage({
+        data: { sessionId, offset: 0, limit: GPS_HISTORY_PAGE_SIZE },
+      });
+      const points = [...firstPage.points];
+      let totalCount = firstPage.totalCount;
+
+      while (points.length < totalCount) {
+        const page = await getGpsSessionHistoryPage({
+          data: { sessionId, offset: points.length, limit: GPS_HISTORY_PAGE_SIZE },
+        });
+        if (page.points.length === 0) break;
+        points.push(...page.points);
+        totalCount = Math.max(totalCount, page.totalCount, points.length);
+      }
+
+      if (requestId === historyRequestRef.current) {
+        setHistoryPoints(points);
+        setHistoryTotalCount(totalCount);
+      }
+    } catch (caught) {
+      if (requestId === historyRequestRef.current) {
+        setHistoryError(caught instanceof Error ? caught.message : "Riwayat GPS gagal dimuat.");
+      }
+    } finally {
+      if (requestId === historyRequestRef.current) {
+        setHistoryLoading(false);
+      }
+    }
+  }, []);
+
   const refreshTrackingData = useCallback(
     async (showLoading = false) => {
       await Promise.all([loadSessions(showLoading), loadMapSessions()]);
     },
     [loadMapSessions, loadSessions],
   );
-
+  const selectedHistorySession = useMemo(
+    () => sessions.find((session) => session.id === selectedHistorySessionId) ?? null,
+    [selectedHistorySessionId, sessions],
+  );
+  const filteredSessions = useMemo(() => {
+    const search = customerFilter.trim().toLocaleLowerCase("id-ID");
+    return sessions.filter((session) => {
+      const matchesCustomer =
+        search.length === 0 || session.customer_name.toLocaleLowerCase("id-ID").includes(search);
+      const matchesDate =
+        sessionDateFilter.length === 0 || getGpsSessionDate(session) === sessionDateFilter;
+      return matchesCustomer && matchesDate;
+    });
+  }, [customerFilter, sessionDateFilter, sessions]);
+  const firstHistoryPoint = historyPoints[0];
+  const lastHistoryPoint = historyPoints.at(-1);
   useEffect(() => {
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
@@ -106,6 +168,11 @@ function GpsAdminTrack() {
       else {
         setSessions([]);
         setMapSessions([]);
+        historyRequestRef.current += 1;
+        setSelectedHistorySessionId(null);
+        setHistoryPoints([]);
+        setHistoryTotalCount(null);
+        setHistoryError("");
       }
     });
     return () => {
@@ -170,6 +237,13 @@ function GpsAdminTrack() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sesi gagal diselesaikan.");
     }
+  }
+
+  function selectHistory(session: SessionRow) {
+    setSelectedHistorySessionId(session.id);
+    setHistoryPoints([]);
+    setHistoryTotalCount(null);
+    void loadHistory(session.id);
   }
 
   if (authState === "loading") {
@@ -400,17 +474,48 @@ function GpsAdminTrack() {
               </div>
             )}
             <h2 className="font-bold">Sesi tracking</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm text-slate-300">
+                Filter customer
+                <input
+                  type="search"
+                  value={customerFilter}
+                  onChange={(event) => setCustomerFilter(event.target.value)}
+                  placeholder="Cari nama customer"
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-white placeholder:text-slate-500"
+                />
+              </label>
+              <label className="block text-sm text-slate-300">
+                Tanggal sesi
+                <input
+                  type="date"
+                  value={sessionDateFilter}
+                  onChange={(event) => setSessionDateFilter(event.target.value)}
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-white"
+                />
+              </label>
+            </div>
             {loading ? <p className="mt-4 text-sm text-slate-400">Memuat sesi...</p> : null}
             <div className="mt-4 space-y-3">
-              {sessions.map((session) => (
+              {filteredSessions.map((session) => (
                 <article key={session.id} className="rounded-xl border border-white/10 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h3 className="font-semibold">{session.customer_name}</h3>
                       <p className="text-sm text-slate-400">{session.vehicle_label}</p>
                     </div>
-                    <span className="rounded-full border border-white/10 px-2 py-1 text-xs">
-                      {session.status}
+                    <span
+                      className={`rounded-full border px-2 py-1 text-xs ${
+                        session.status === "active" || session.status === "pending"
+                          ? "border-emerald-300/30 text-emerald-200"
+                          : "border-slate-400/30 text-slate-300"
+                      }`}
+                    >
+                      {session.status === "active"
+                        ? "Aktif"
+                        : session.status === "pending"
+                          ? "Menunggu"
+                          : "Selesai"}
                     </span>
                   </div>
                   {session.start_at && (
@@ -423,6 +528,13 @@ function GpsAdminTrack() {
                       Sesi berakhir {formatDateTime(session.end_at)}
                     </p>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => selectHistory(session)}
+                    className="mt-3 rounded-lg border border-cyan-300/40 px-3 py-2 text-sm font-semibold text-cyan-200"
+                  >
+                    Lihat riwayat perjalanan
+                  </button>
                   {(session.status === "pending" || session.status === "active") && (
                     <div className="mt-3 flex flex-wrap gap-4">
                       <button
@@ -443,10 +555,88 @@ function GpsAdminTrack() {
                   )}
                 </article>
               ))}
-              {!loading && sessions.length === 0 && (
-                <p className="text-sm text-slate-400">Belum ada sesi tracking.</p>
+              {!loading && filteredSessions.length === 0 && (
+                <p className="text-sm text-slate-400">
+                  {sessions.length === 0
+                    ? "Belum ada sesi tracking."
+                    : "Tidak ada sesi yang cocok dengan filter."}
+                </p>
               )}
             </div>
+            {selectedHistorySession && (
+              <section className="mt-6 rounded-xl border border-white/10 bg-slate-950/60 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold">Riwayat perjalanan</h3>
+                    <p className="mt-1 text-sm text-slate-300">
+                      {selectedHistorySession.customer_name} ·{" "}
+                      {selectedHistorySession.vehicle_label}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadHistory(selectedHistorySession.id)}
+                    disabled={historyLoading}
+                    className="rounded-lg border border-white/15 px-3 py-2 text-sm disabled:opacity-50"
+                  >
+                    {historyLoading ? "Memuat..." : "Perbarui riwayat"}
+                  </button>
+                </div>
+                {historyError && (
+                  <p
+                    role="alert"
+                    className="mt-4 rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200"
+                  >
+                    {historyError}
+                  </p>
+                )}
+                {historyLoading ? (
+                  <p className="mt-4 rounded-xl border border-white/10 p-4 text-sm text-slate-400">
+                    Memuat titik perjalanan...
+                  </p>
+                ) : historyTotalCount === 0 ? (
+                  <p className="mt-4 rounded-xl border border-white/10 p-4 text-sm text-slate-300">
+                    Belum ada titik GPS yang tersimpan untuk sesi ini.
+                  </p>
+                ) : historyTotalCount !== null ? (
+                  <>
+                    {firstHistoryPoint && lastHistoryPoint && (
+                      <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+                        <p className="rounded-lg border border-white/10 p-3">
+                          Total titik <strong className="block">{historyTotalCount}</strong>
+                        </p>
+                        <p className="rounded-lg border border-white/10 p-3">
+                          Pertama
+                          <strong className="mt-1 block text-xs">
+                            {formatDateTime(firstHistoryPoint.received_at)}
+                          </strong>
+                        </p>
+                        <p className="rounded-lg border border-white/10 p-3">
+                          Terakhir
+                          <strong className="mt-1 block text-xs">
+                            {formatDateTime(lastHistoryPoint.received_at)}
+                          </strong>
+                        </p>
+                      </div>
+                    )}
+                    <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-300">
+                      <span>
+                        <span className="text-emerald-300">●</span> Titik awal
+                      </span>
+                      <span>
+                        <span className="text-rose-300">●</span> Titik akhir
+                      </span>
+                      <span>
+                        Peta menyederhanakan titik untuk tampilan; data GPS asli tidak diubah.
+                      </span>
+                    </div>
+                    <div className="mt-3 overflow-hidden rounded-xl">
+                      <GpsHistoryMap key={selectedHistorySession.id} points={historyPoints} />
+                    </div>
+                  </>
+                ) : null}
+              </section>
+            )}
           </section>
         </section>
       </div>
