@@ -8,6 +8,156 @@ export type Database = {
   };
   public: {
     Tables: {
+      organizations: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          slug: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          slug: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          slug?: string;
+        };
+        Relationships: [];
+      };
+      organization_memberships: {
+        Row: {
+          created_at: string;
+          id: string;
+          organization_id: string;
+          role: "owner" | "admin" | "staff";
+          status: "active" | "suspended";
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          organization_id: string;
+          role: "owner" | "admin" | "staff";
+          status?: "active" | "suspended";
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          organization_id?: string;
+          role?: "owner" | "admin" | "staff";
+          status?: "active" | "suspended";
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "organization_memberships_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      gps_tracking_sessions: {
+        Row: {
+          consent_at: string | null;
+          consent_version: string | null;
+          created_at: string;
+          created_by: string;
+          customer_name: string;
+          end_at: string | null;
+          id: string;
+          notes: string | null;
+          organization_id: string;
+          start_at: string | null;
+          status: "pending" | "active" | "stopped" | "revoked" | "expired";
+          token_hash: string;
+          updated_at: string;
+          vehicle_label: string;
+        };
+        Insert: {
+          consent_at?: string | null;
+          consent_version?: string | null;
+          created_at?: string;
+          created_by: string;
+          customer_name: string;
+          end_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          organization_id: string;
+          start_at?: string | null;
+          status?: "pending" | "active" | "stopped" | "revoked" | "expired";
+          token_hash: string;
+          updated_at?: string;
+          vehicle_label: string;
+        };
+        Update: {
+          consent_at?: string | null;
+          consent_version?: string | null;
+          created_at?: string;
+          created_by?: string;
+          customer_name?: string;
+          end_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          organization_id?: string;
+          start_at?: string | null;
+          status?: "pending" | "active" | "stopped" | "revoked" | "expired";
+          token_hash?: string;
+          updated_at?: string;
+          vehicle_label?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gps_tracking_sessions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      gps_location_points: {
+        Row: {
+          accuracy: number;
+          id: string;
+          latitude: number;
+          longitude: number;
+          received_at: string;
+          session_id: string;
+        };
+        Insert: {
+          accuracy: number;
+          id?: string;
+          latitude: number;
+          longitude: number;
+          received_at?: string;
+          session_id: string;
+        };
+        Update: {
+          accuracy?: number;
+          id?: string;
+          latitude?: number;
+          longitude?: number;
+          received_at?: string;
+          session_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gps_location_points_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "gps_tracking_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       clients: {
         Row: {
           address: string | null;
@@ -573,6 +723,57 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      gps_accept_consent: {
+        Args: { p_consent_version: string; p_token_hash: string };
+        Returns: boolean;
+      };
+      gps_create_session: {
+        Args: {
+          p_customer_name: string;
+          p_notes: string | null;
+          p_organization_id: string;
+          p_token_hash: string;
+          p_vehicle_label: string;
+        };
+        Returns: string;
+      };
+      gps_finish_session: {
+        Args: { p_session_id: string };
+        Returns: boolean;
+      };
+      gps_get_public_session: {
+        Args: { p_token_hash: string };
+        Returns: {
+          consent_at: string | null;
+          customer_name: string;
+          end_at: string | null;
+          id: string;
+          start_at: string | null;
+          status: string;
+          vehicle_label: string;
+        }[];
+      };
+      gps_is_manager: {
+        Args: { p_organization_id: string };
+        Returns: boolean;
+      };
+      gps_record_location: {
+        Args: {
+          p_accuracy: number;
+          p_latitude: number;
+          p_longitude: number;
+          p_token_hash: string;
+        };
+        Returns: string;
+      };
+      gps_revoke_session: {
+        Args: { p_session_id: string };
+        Returns: boolean;
+      };
+      gps_stop_session: {
+        Args: { p_token_hash: string };
+        Returns: boolean;
+      };
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"];

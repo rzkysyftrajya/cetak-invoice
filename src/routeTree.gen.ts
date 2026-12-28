@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as WeeklyReportRouteImport } from './routes/weekly-report'
+import { Route as TrackIndexRouteImport } from './routes/track/index'
+import { Route as TrackCTokenRouteImport } from './routes/track/c/$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +24,49 @@ const WeeklyReportRoute = WeeklyReportRouteImport.update({
   path: '/weekly-report',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrackIndexRoute = TrackIndexRouteImport.update({
+  id: '/track/',
+  path: '/track/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrackCTokenRoute = TrackCTokenRouteImport.update({
+  id: '/track/c/$token',
+  path: '/track/c/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/weekly-report': typeof WeeklyReportRoute
+  '/track/': typeof TrackIndexRoute
+  '/track/c/$token': typeof TrackCTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/weekly-report': typeof WeeklyReportRoute
+  '/track': typeof TrackIndexRoute
+  '/track/c/$token': typeof TrackCTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/weekly-report': typeof WeeklyReportRoute
+  '/track/': typeof TrackIndexRoute
+  '/track/c/$token': typeof TrackCTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/weekly-report'
+  fullPaths: '/' | '/weekly-report' | '/track/' | '/track/c/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/weekly-report'
-  id: '__root__' | '/' | '/weekly-report'
+  to: '/' | '/weekly-report' | '/track' | '/track/c/$token'
+  id: '__root__' | '/' | '/weekly-report' | '/track/' | '/track/c/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   WeeklyReportRoute: typeof WeeklyReportRoute
+  TrackIndexRoute: typeof TrackIndexRoute
+  TrackCTokenRoute: typeof TrackCTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +85,28 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WeeklyReportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/track/': {
+      id: '/track/'
+      path: '/track'
+      fullPath: '/track/'
+      preLoaderRoute: typeof TrackIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/track/c/$token': {
+      id: '/track/c/$token'
+      path: '/track/c/$token'
+      fullPath: '/track/c/$token'
+      preLoaderRoute: typeof TrackCTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WeeklyReportRoute: WeeklyReportRoute,
+  TrackIndexRoute: TrackIndexRoute,
+  TrackCTokenRoute: TrackCTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
