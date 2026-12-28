@@ -11,6 +11,7 @@ import {
   gpsLocationInputSchema,
   gpsSessionIdSchema,
   gpsTokenInputSchema,
+  isGpsPublicSessionUsable,
 } from "./gps";
 
 type AuthenticatedContext = {
@@ -104,6 +105,26 @@ export const listGpsSessions = createServerFn({ method: "GET" })
     return data ?? [];
   });
 
+export const listActiveGpsSessionsForMap = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const organizationId = await getGpsOrganizationId(context);
+    const { data, error } = await context.supabase
+      .from("gps_tracking_sessions")
+      .select("id,customer_name,vehicle_label,gps_location_points(latitude,longitude,received_at)")
+      .eq("organization_id", organizationId)
+      .eq("status", "active")
+      .is("end_at", null)
+      .order("received_at", { referencedTable: "gps_location_points", ascending: false })
+      .limit(1, { referencedTable: "gps_location_points" });
+    throwIfGpsError("memuat lokasi sesi aktif", error);
+
+    return (data ?? []).map(({ gps_location_points, ...session }) => ({
+      ...session,
+      latest_location: gps_location_points[0] ?? null,
+    }));
+  });
+
 export const getGpsCustomerSession = createServerFn({ method: "POST" })
   .validator(gpsTokenInputSchema)
   .handler(async ({ data }) => {
@@ -115,7 +136,8 @@ export const getGpsCustomerSession = createServerFn({ method: "POST" })
       p_token_hash: hashGpsToken(data.token),
     });
     throwIfGpsError("memvalidasi token", error);
-    return sessions?.[0] ?? null;
+    const session = sessions?.[0];
+    return isGpsPublicSessionUsable(session) ? session : null;
   });
 
 export const consentGpsSession = createServerFn({ method: "POST" })

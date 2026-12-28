@@ -6,6 +6,7 @@ import {
   gpsLocationInputSchema,
   gpsTokenInputSchema,
   GpsAuthorizationError,
+  isGpsPublicSessionUsable,
 } from "./gps";
 import { createGpsToken, hashGpsToken } from "./gps-token.server";
 
@@ -17,9 +18,48 @@ describe("GPS membership authorization", () => {
   it.each([
     null,
     { role: "admin", status: "suspended" },
+    { role: "owner", status: "suspended" },
     { role: "staff", status: "active" },
   ] as const)("rejects non-manager membership %#", (membership) => {
     expect(() => assertGpsManagerMembership(membership)).toThrow(GpsAuthorizationError);
+  });
+});
+
+describe("Customer-visible GPS session lifecycle", () => {
+  const pending = {
+    id: "session-id",
+    customer_name: "Customer",
+    vehicle_label: "Vehicle",
+    start_at: null,
+    end_at: null,
+    status: "pending",
+    consent_at: null,
+  };
+  const active = {
+    ...pending,
+    start_at: "2026-12-29T00:00:00.000Z",
+    status: "active",
+    consent_at: "2026-12-29T00:00:00.000Z",
+  };
+
+  it("allows a valid pending token session before consent", () => {
+    expect(isGpsPublicSessionUsable(pending)).toBe(true);
+  });
+
+  it("allows a valid active session after consent", () => {
+    expect(isGpsPublicSessionUsable(active)).toBe(true);
+  });
+
+  it.each(["stopped", "revoked", "expired"])("hides %s sessions", (status) => {
+    expect(isGpsPublicSessionUsable({ ...active, status })).toBe(false);
+  });
+
+  it("hides missing and inconsistent session lifecycle data", () => {
+    expect(isGpsPublicSessionUsable(null)).toBe(false);
+    expect(isGpsPublicSessionUsable({ ...active, end_at: "2026-12-29T01:00:00.000Z" })).toBe(false);
+    expect(isGpsPublicSessionUsable({ ...pending, start_at: "2026-12-29T00:00:00.000Z" })).toBe(
+      false,
+    );
   });
 });
 

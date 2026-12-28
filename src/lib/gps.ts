@@ -3,6 +3,28 @@ import { z } from "zod";
 export const GPS_ORGANIZATION_SLUG = "vrn";
 export const GPS_CONSENT_VERSION = "vrn-gps-consent-v1";
 
+export type GpsPublicSession = {
+  id: string;
+  customer_name: string;
+  vehicle_label: string;
+  start_at: string | null;
+  end_at: string | null;
+  status: string;
+  consent_at: string | null;
+};
+
+export function isGpsPublicSessionUsable(
+  session: GpsPublicSession | null | undefined,
+): session is GpsPublicSession {
+  if (!session || session.end_at !== null) return false;
+
+  if (session.status === "pending") {
+    return session.start_at === null && session.consent_at === null;
+  }
+
+  return session.status === "active" && session.start_at !== null && session.consent_at !== null;
+}
+
 const gpsTokenSchema = z
   .string()
   .min(40)

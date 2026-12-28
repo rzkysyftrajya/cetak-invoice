@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import {
   createGpsSession,
   finishGpsSession,
+  listActiveGpsSessionsForMap,
   listGpsSessions,
   revokeGpsSession,
 } from "@/lib/gps.functions";
+import { GpsLiveMap, type GpsMapSession } from "@/components/gps-live-map";
+import { GpsNavigationLinks } from "@/components/gps-navigation-links";
 
 export const Route = createFileRoute("/track/")({
   component: GpsAdminTrack,
@@ -32,30 +35,59 @@ function formatDateTime(value: string) {
   }).format(new Date(value));
 }
 
+function isLocationStale(receivedAt: string) {
+  return Date.now() - new Date(receivedAt).getTime() > 60_000;
+}
+
 function GpsAdminTrack() {
   const [authState, setAuthState] = useState<"loading" | "signed-out" | "signed-in">("loading");
   const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [mapSessions, setMapSessions] = useState<GpsMapSession[]>([]);
+  const [focusedSessionId, setFocusedSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [mapLoading, setMapLoading] = useState(true);
+  const [mapError, setMapError] = useState("");
   const [error, setError] = useState("");
   const [createdLink, setCreatedLink] = useState("");
+  const mapLoadedRef = useRef(false);
   const [form, setForm] = useState({
     customerName: "",
     vehicleLabel: "",
     notes: "",
   });
 
-  async function loadSessions() {
-    setLoading(true);
+  const loadSessions = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     setError("");
     try {
       const rows = await listGpsSessions();
-      setSessions(rows as SessionRow[]);
+      setSessions(rows);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sesi GPS gagal dimuat.");
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
-  }
+  }, []);
+
+  const loadMapSessions = useCallback(async () => {
+    if (!mapLoadedRef.current) setMapLoading(true);
+    setMapError("");
+    try {
+      setMapSessions(await listActiveGpsSessionsForMap());
+      mapLoadedRef.current = true;
+    } catch (caught) {
+      setMapError(caught instanceof Error ? caught.message : "Lokasi sesi aktif gagal dimuat.");
+    } finally {
+      setMapLoading(false);
+    }
+  }, []);
+
+  const refreshTrackingData = useCallback(
+    async (showLoading = false) => {
+      await Promise.all([loadSessions(showLoading), loadMapSessions()]);
+    },
+    [loadMapSessions, loadSessions],
+  );
 
   useEffect(() => {
     let active = true;
@@ -66,18 +98,29 @@ function GpsAdminTrack() {
         return;
       }
       setAuthState("signed-in");
-      void loadSessions();
+      void refreshTrackingData(true);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setAuthState(session ? "signed-in" : "signed-out");
-      if (session) void loadSessions();
-      else setSessions([]);
+      if (session) void refreshTrackingData(true);
+      else {
+        setSessions([]);
+        setMapSessions([]);
+      }
     });
     return () => {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [refreshTrackingData]);
+
+  useEffect(() => {
+    if (authState !== "signed-in") return;
+    const intervalId = window.setInterval(() => {
+      void refreshTrackingData();
+    }, 12_000);
+    return () => window.clearInterval(intervalId);
+  }, [authState, refreshTrackingData]);
 
   const activeSessions = useMemo(
     () => sessions.filter((session) => session.status === "pending" || session.status === "active"),
@@ -98,7 +141,7 @@ function GpsAdminTrack() {
       });
       setCreatedLink(`${window.location.origin}/track/c/${result.token}`);
       setForm({ customerName: "", vehicleLabel: "", notes: "" });
-      await loadSessions();
+      await refreshTrackingData(true);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sesi GPS gagal dibuat.");
     }
@@ -113,7 +156,7 @@ function GpsAdminTrack() {
     setError("");
     try {
       await revokeGpsSession({ data: { sessionId } });
-      await loadSessions();
+      await refreshTrackingData();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sesi gagal dicabut.");
     }
@@ -123,7 +166,7 @@ function GpsAdminTrack() {
     setError("");
     try {
       await finishGpsSession({ data: { sessionId } });
-      await loadSessions();
+      await refreshTrackingData();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sesi gagal diselesaikan.");
     }
@@ -200,6 +243,100 @@ function GpsAdminTrack() {
               {sessions.filter((s) => s.status === "active").length}
             </p>
           </div>
+        </section>
+
+        <section className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="min-w-0 rounded-2xl border border-white/10 bg-slate-900 p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold">Peta live</h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Lokasi diperbarui otomatis tiap 12 detik.
+                </p>
+              </div>
+              {mapLoading && <span className="text-xs text-slate-400">Memuat lokasi...</span>}
+            </div>
+            {mapError && (
+              <p
+                role="alert"
+                className="mb-4 rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200"
+              >
+                {mapError}
+              </p>
+            )}
+            <GpsLiveMap
+              sessions={mapSessions}
+              focusedSessionId={focusedSessionId}
+              onMarkerClick={setFocusedSessionId}
+            />
+          </div>
+
+          <aside className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+            <h2 className="font-bold">Sesi aktif</h2>
+            {mapLoading && mapSessions.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-400">Memuat sesi aktif...</p>
+            ) : mapError && mapSessions.length === 0 ? (
+              <p role="alert" className="mt-4 text-sm text-red-200">
+                Sesi aktif gagal dimuat.
+              </p>
+            ) : mapSessions.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-white/10 p-4 text-sm text-slate-400">
+                Belum ada sesi GPS aktif.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {mapSessions.map((session) => {
+                  const location = session.latest_location;
+                  const stale = location ? isLocationStale(location.received_at) : false;
+                  return (
+                    <article
+                      key={session.id}
+                      className={`rounded-xl border p-4 ${
+                        focusedSessionId === session.id
+                          ? "border-cyan-300/60 bg-cyan-300/5"
+                          : "border-white/10"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setFocusedSessionId(session.id)}
+                        className="w-full text-left"
+                      >
+                        <span className="block font-semibold">{session.customer_name}</span>
+                        <span className="mt-1 block text-sm text-slate-400">
+                          {session.vehicle_label}
+                        </span>
+                        {location ? (
+                          <>
+                            <span
+                              className={`mt-3 block text-xs ${
+                                stale ? "text-amber-300" : "text-emerald-300"
+                              }`}
+                            >
+                              {stale ? "Lokasi lama" : "Lokasi diterima"}
+                            </span>
+                            <span className="mt-1 block text-xs text-slate-400">
+                              Update {formatDateTime(location.received_at)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="mt-3 block text-xs text-amber-300">Menunggu GPS</span>
+                        )}
+                      </button>
+                      <GpsNavigationLinks coordinates={location} />
+                      <button
+                        type="button"
+                        onClick={() => void finish(session.id)}
+                        className="mt-3 text-sm font-semibold text-red-300 underline"
+                      >
+                        Hentikan sesi
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
         </section>
 
         <section className="mt-6 grid gap-6 xl:grid-cols-[380px_1fr]">

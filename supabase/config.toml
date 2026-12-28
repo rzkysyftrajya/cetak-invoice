@@ -1,1 +1,5 @@
 project_id = "vcmuueyunuwfmihlorqk"
+
+# This local-only marker makes the GPS SQL test file fail closed elsewhere.
+[db.settings]
+"gps.test_environment" = "disposable"
